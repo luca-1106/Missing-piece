@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fcfaf6">
+  <meta name="description" content="Vind de kledingstukken die het meeste toevoegen aan jouw garderobe.">
+  <title>Missing Piece · Jouw garderobe</title>
+  <link rel="icon" href="favicon.png" type="image/png">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Naar inhoud</a>
+  <header class="masthead">
+    <div class="shell header-inner">
+      <a class="wordmark" href="#garderobe"><span class="brand-mark" aria-hidden="true">✦</span>Missing Piece</a>
+      <nav aria-label="Hoofdnavigatie">
+        <a href="#garderobe" data-view="garderobe">Garderobe</a>
+        <a href="#advies" data-view="advies">Advies</a>
+      </nav>
+      <button class="clear how-button" data-action="how">Hoe werkt het?</button>
+    </div>
+  </header>
+  <main id="main" class="shell" tabindex="-1">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <h1 id="hero-title">Van garderobe<br>naar <em>meer outfits.</em></h1>
+        <p>Ontdek welk kledingstuk het meeste toevoegt aan wat je al hebt.</p>
+        <div class="hero-actions">
+          <button class="button primary" data-action="start">Voeg je kleding toe</button>
+          <button class="button text-button" data-action="demo">Probeer een voorbeeld</button>
+        </div>
+      </div>
+      <img class="hero-image" src="editorial.webp" alt="Een crème overhemd, donkere pantalon en bordeauxrode loafers op een linnen ondergrond" width="1500" height="1000" fetchpriority="high">
+    </section>
+    <div class="workspace" id="workspace">
+      <div id="view"></div>
+      <aside class="guide" id="guide" aria-label="Stappen"></aside>
+    </div>
+  </main>
+  <footer class="shell site-footer"><span>✦ &nbsp; Missing Piece</span><button class="clear" data-action="how">Zo wordt je advies gemaakt</button></footer>
+  <dialog id="modal" aria-labelledby="dialog-title"></dialog>
+  <div id="notice" class="notice" role="status" hidden></div>
+</body>
+</html>

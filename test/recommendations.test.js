@@ -1,0 +1,71 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {blank,catalog,sample} from '../dist/catalog.js';
+import {garmentReadiness,recommendations} from '../dist/engine.js';
+
+const settings = overrides => ({...structuredClone(blank),...overrides});
+const assess = (overrides = {}, feedback = {}, items = sample) => recommendations(items,settings(overrides),feedback);
+
+test('incomplete closets have no advice, while a dress plus shoes is a valid start', () => {
+  assert.deepEqual(garmentReadiness(sample.slice(0,1)),['schoenen','een broek of rok']);
+  assert.deepEqual(assess({}, {}, sample.slice(0,1)),{rows:[],baseline:0});
+  assert.deepEqual(garmentReadiness([catalog.find(i=>i.cat==='dress'),sample.find(i=>i.cat==='shoes')]),[]);
+});
+test('season changes the advice, and every example combines the purchase with owned items', () => {
+  const summer = assess({seasons:['Zomer'],climate:'Heet en vochtig'});
+  const winter = assess({seasons:['Winter'],climate:'Koud en droog'});
+  assert.ok(summer.rows.length && winter.rows.length);
+  assert.notEqual(summer.rows[0].item.id,winter.rows[0].item.id);
+  for (const [result,season] of [[summer,'Zomer'],[winter,'Winter']]) {
+    const ids = result.rows.map(row=>row.item.id);
+    assert.ok(ids.length <= 10);
+    assert.equal(new Set(ids).size,ids.length);
+    result.rows.forEach((row,index)=>{
+      assert.equal(row.rank,index+1);
+      assert.deepEqual(row.covered,[season]);
+      assert.ok(row.examples.length);
+      for (const outfit of row.examples) {
+        assert.equal(outfit.season,season);
+        assert.equal(outfit.pieces.filter(piece=>piece.id===row.item.id).length,1);
+        assert.ok(outfit.pieces.filter(piece=>piece.id!==row.item.id).every(piece=>sample.includes(piece)));
+      }
+    });
+  }
+});
+test('budget and material exclusions are hard boundaries, including a zero budget', () => {
+  const result = assess({budget:'85',exclusions:['Leer','Linnen','Suède']});
+  assert.ok(result.rows.length);
+  assert.ok(result.rows.every(({item})=>item.price<=85 && !['Leer','Linnen','Suède'].includes(item.material)));
+  assert.equal(assess({budget:'0'}).rows.length,0);
+});
+test('reasoned feedback removes the piece, learns a contextual preference and can be reverted', () => {
+  const initial = assess();
+  const rejected = initial.rows[0].item;
+  const selection = assess({}, {[rejected.id]:{item:rejected,reason:'Kleur spreekt me niet aan'}});
+  assert.ok(selection.rows.length);
+  assert.ok(!selection.rows.some(row=>row.item.id===rejected.id));
+  for (const row of selection.rows.filter(row=>row.item.color===rejected.color)) assert.ok(row.effect>0);
+  assert.deepEqual(assess().rows.map(row=>row.item.id),initial.rows.map(row=>row.item.id));
+  const affected = catalog.find(i=>i.id==='c9');
+  const other = {id:'old',cat:affected.cat,color:affected.color,form:affected.form,fit:affected.fit};
+  const summer = assess({seasons:['Zomer']}).rows;
+  const after = assess({seasons:['Zomer']},{old:{item:other,reason:'Kleur spreekt me niet aan'}}).rows;
+  assert.ok(summer.some(row=>row.item.color===other.color));
+  assert.ok(summer.filter(row=>row.item.color===other.color).every(before=>{
+    const same = after.find(row=>row.item.id===before.item.id);
+    return !same || (same.effect > 0 && same.rank >= before.rank);
+  }));
+});
+test('multi-season totals deduplicate appearances and weather constraints still apply', () => {
+  const result = assess({seasons:['Lente','Herfst']});
+  assert.ok(result.rows.length);
+  for (const row of result.rows) {
+    assert.ok(row.covered.every(season=>['Lente','Herfst'].includes(season)));
+    assert.equal(row.addedNew,new Set(row.fresh.map(look=>look.key)).size);
+  }
+  const wet = assess({seasons:['Herfst'],setting:'Vooral buiten',climate:'Zacht en regenachtig',occasions:['Buiten']});
+  for (const row of wet.rows) for (const look of row.examples) {
+    assert.ok(look.pieces.find(item=>item.cat==='shoes').rain);
+    assert.ok(look.pieces.find(item=>item.cat==='layer').rain);
+  }
+});
