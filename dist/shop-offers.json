@@ -1,0 +1,23 @@
+[
+  {
+    "itemId": "c0", "retailer": "ARKET bij H&M", "sku": "1283004006",
+    "title": "Ruimvallend linnen overhemd – Beige",
+    "url": "https://www2.hm.com/nl_nl/productpage.1283004006.html",
+    "color": "beige", "material": "Linnen", "fit": "Ruim", "category": "top", "collection": "men",
+    "price": 69, "verifiedAt": "2026-12-02", "details": "Losse pasvorm, lange mouwen en 100% linnen."
+  },
+  {
+    "itemId": "c3", "retailer": "John Henric", "sku": "A03158",
+    "title": "Bordeauxrode merinowollen trui",
+    "url": "https://johnhenric.com/nl/burgundy-sweater-regular-fit-a03158",
+    "color": "bordeaux", "material": "Wol", "fit": "Recht", "category": "top", "collection": "men",
+    "price": 69, "verifiedAt": "2026-12-02", "details": "Bordeaux, ronde hals, rechte pasvorm en 100% merinowol."
+  },
+  {
+    "itemId": "c18", "retailer": "ARKET bij H&M", "sku": "1252904001",
+    "title": "Leren pennyloafers – Zwart",
+    "url": "https://www2.hm.com/nl_nl/productpage.1252904001.html",
+    "color": "zwart", "material": "Leer", "fit": "Recht", "category": "shoes", "collection": "men",
+    "price": 199, "verifiedAt": "2026-12-02", "details": "Zwarte pennyloafers met een bovenkant en voering van runderleer."
+  }
+]

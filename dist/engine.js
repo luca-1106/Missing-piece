@@ -37,9 +37,10 @@ function outfitQuality(items, context) {
   const pairs = items.flatMap((a,index) => items.slice(index+1).map(b => colorRating(a.color,b.color,expressive)));
   const color = pairs.reduce((a,b) => a+b,0)/pairs.length;
   const formal = base.reduce((sum,i) => sum+i.form,0)/base.length;
+  const dressedFormality = main.reduce((sum,i) => sum+i.form,0)/main.length;
   const formGap = Math.max(...main.map(i => i.form))-Math.min(...main.map(i => i.form));
-  const relevant = selected.filter(name => rangeDistance(formal,occasions[name]) <= .55
-    && (name !== 'Formele gelegenheid' || base.every(i => i.form >= 2))
+  const relevant = selected.filter(name => rangeDistance(name==='Formele gelegenheid'?dressedFormality:formal,occasions[name]) <= .55
+    && (name !== 'Formele gelegenheid' || main.every(i => i.form >= 2))
     && (name !== 'Buiten' || shoes.form <= 2));
   if (!relevant.length || formGap > (expressive ? 3 : 2)) return null;
 
@@ -174,7 +175,8 @@ function assess(candidate, current, baseline, prefs, target, feedback, trendSign
   const candidateLooks = buildLooks(current,prefs,target,candidate);
   const looks = gain(candidateLooks,baseline);
   const fresh = looks.filter(i=>i.type==='new');
-  const enhanced = looks.filter(i=>i.type==='improved' && !fresh.some(look=>look.key===i.key));
+  const newKeys=new Set(fresh.map(look=>look.key));
+  const enhanced = looks.filter(i=>i.type==='improved' && !newKeys.has(i.key));
   const effect = feedbackEffect(candidate,feedback);
   const seasonalWeight = target.reduce((sum,season)=>{
     const entries = looks.filter(i=>i.season===season);
@@ -191,42 +193,59 @@ function assess(candidate, current, baseline, prefs, target, feedback, trendSign
   };
 }
 
-export function recommendations(items, prefs, feedback = {}, trendSignals = []) {
+export function recommendations(items, prefs, feedback = {}, trendSignals = [], poolOfItems = catalog) {
   if (garmentReadiness(items).length) return {rows:[],baseline:0};
   const target = prefs.seasons.includes('Hele jaar') ? seasons : prefs.seasons;
   const budget = prefs.budget === '' ? Infinity : Number(prefs.budget);
-  const candidates = catalog.filter(candidate=>!feedback[candidate.id] && candidate.price <= budget
+  const collection = prefs.collection ?? 'all';
+  const candidates = poolOfItems.filter(candidate=>(collection === 'all' || candidate.collection === 'all' || candidate.collection === collection)
+    && !feedback[candidate.id] && candidate.price <= budget
     && !prefs.exclusions.includes(candidate.material)
     && !items.some(owned=> signature(owned) === signature(candidate) && owned.material === candidate.material
       && owned.warmth === candidate.warmth && owned.rain === candidate.rain));
-  const start = buildLooks(items,prefs,target);
-  const standalone = candidates.map(candidate=>assess(candidate,items,start,prefs,target,feedback,trendSignals));
-  const pool = [...standalone];
+  const baseline = buildLooks(items,prefs,target);
+  const baselineCount = countLooks([...baseline.values()]);
   const rows = [];
-  let virtual = [...items];
-  const baselineCount = countLooks([...start.values()]);
-  const baseline = new Map(start);
-  while (pool.length && rows.length < 10) {
-    const choices = rows.length ? pool.map(row=>assess(row.item,virtual,baseline,prefs,target,feedback,trendSignals)) : pool;
-    choices.sort((a,b)=>b.score-a.score || alphabetic(a.item.name,b.item.name));
-    const winner = choices[0];
-    if (!winner.looks.length) break;
-    const own = standalone.find(row=>row.item.id===winner.item.id);
-    // Keep at least one immediately actionable outfit for each suggestion.
-    if (own.looks.length) {
-      const order = looks => [...looks].sort((a,b)=>Number(b.type==='new')-Number(a.type==='new') || b.score-a.score);
-      const unique = new Map();
-      for (const look of order(own.looks)) if (!unique.has(look.key)) unique.set(look.key,look);
-      const examples = [...unique.values()].slice(0,3);
-      rows.push({...winner, rank:rows.length+1, examples, ownNew:countLooks(own.fresh), ownImproved:countLooks(own.enhanced),
-        addedNew:countLooks(winner.fresh), addedImproved:countLooks(winner.enhanced),
-        covered:target.filter(season=>own.looks.some(look=>look.season===season))});
-      virtual = [...virtual,winner.item];
-      for (const [key,look] of winner.candidateLooks) {
-        if ((baseline.get(key)?.score ?? 0) < look.score) baseline.set(key,look);
-      }
+  const virtual = [...items];
+  const pool = [];
+  let winner;
+  for (const candidate of candidates) {
+    const current=assess(candidate,items,baseline,prefs,target,feedback,trendSignals);
+    if(!current.looks.length)continue;
+    const order=current.looks.sort((a,b)=>Number(b.type==='new')-Number(a.type==='new') || b.score-a.score);
+    const examples=[];
+    const shown=new Set();
+    for(const look of order){
+      if(shown.has(look.key))continue;
+      shown.add(look.key);
+      examples.push(look);
+      if(examples.length===3)break;
     }
-    pool.splice(pool.findIndex(row=>row.item.id===winner.item.id),1);
+    pool.push({item:candidate,examples,ownNew:countLooks(current.fresh),ownImproved:countLooks(current.enhanced),
+      covered:target.filter(season=>current.looks.some(look=>look.season===season))});
+    if(!winner||better(current,winner))winner=current;
   }
-  return {rows,baseline:baselineCount};
+  while(winner&&rows.length<10){
+    const index=pool.findIndex(row=>row.item.id===winner.item.id);
+    const [standalone]=pool.splice(index,1);
+    rows.push({...standalone,rank:rows.length+1,score:winner.score,effect:winner.effect,trend:winner.trend,
+      fresh:winner.fresh,addedNew:countLooks(winner.fresh),addedImproved:countLooks(winner.enhanced)});
+    virtual.push(winner.item);
+    for(const [key,look] of winner.candidateLooks){
+      if((baseline.get(key)?.score??0)<look.score)baseline.set(key,look);
+    }
+    winner=undefined;
+    if(rows.length===10)break;
+    for(const {item} of pool){
+      const current=assess(item,virtual,baseline,prefs,target,feedback,trendSignals);
+      if(current.looks.length&&(!winner||better(current,winner)))winner=current;
+    }
+  }
+  const requiresRain=prefs.setting==='Vooral buiten'&&prefs.climate.includes('regenachtig');
+  const missingRain=requiresRain?['layer','shoes'].filter(category=>!items.some(item=>item.cat===category&&item.rain)):[];
+  return {rows,baseline:baselineCount,...(!rows.length&&missingRain.length?{missingRain}:{})};
+}
+
+function better(a,b){
+  return a.score>b.score || (a.score===b.score&&alphabetic(a.item.name,b.item.name)<0);
 }

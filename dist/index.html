@@ -19,7 +19,7 @@
         <a href="#garderobe" data-view="garderobe">Garderobe</a>
         <a href="#advies" data-view="advies">Advies</a>
       </nav>
-      <button class="clear how-button" data-action="how">Hoe werkt het?</button>
+      <div class="header-actions"><button class="clear how-button" data-action="how">Hoe werkt het?</button><button id="account-control" class="button secondary" data-action="account">Account</button></div>
     </div>
   </header>
   <main id="main" class="shell" tabindex="-1">
@@ -34,6 +34,7 @@
       </div>
       <img class="hero-image" src="editorial.webp" alt="Een crème overhemd, donkere pantalon en bordeauxrode loafers op een linnen ondergrond" width="1500" height="1000" fetchpriority="high">
     </section>
+    <div id="account-message" role="status" hidden></div>
     <div class="workspace" id="workspace">
       <div id="view"></div>
       <aside class="guide" id="guide" aria-label="Stappen"></aside>

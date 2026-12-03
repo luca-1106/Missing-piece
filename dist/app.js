@@ -1,5 +1,6 @@
-import {blank,catalog,categories,climates,colors,fits,materials,occasions,sample,seasons,styles,weights} from './catalog.js';
-import {garmentReadiness,recommendations} from './engine.js';
+import {blank,catalog,categories,climates,collections,colors,fits,materials,occasions,sample,seasons,styles,weights} from './catalog.js';
+import {garmentReadiness} from './engine.js';
+import {exactOffers} from './shop.js';
 
 const storageKey = 'missing-piece.v1';
 const fresh = () => ({items:[],prefs:structuredClone(blank),rejected:{}});
@@ -12,11 +13,23 @@ const restore = () => {
   }
 };
 let data = restore();
+let localWardrobe = data.own;
+const account = {state:'loading', tag:null, saving:false, pending:null, conflict:false, hasRemote:false};
+const accountMessage = document.querySelector('#account-message');
 let page = '';
 let trends = [];
+let offersRequest;
+let aiAvailable=null;
+let setupAllowed=false;
+let advising=null;
+let adviceError='';
+const photoJobs=new Map();
+let photosInProgress=0;
+const aiPhotos=new Map();
 let previousTrigger = null;
 let undoRejected = null;
 const state = () => data[data.mode];
+let googleAccount=null;
 const root = document.querySelector('#view');
 const guide = document.querySelector('#guide');
 const dialog = document.querySelector('#modal');
@@ -44,15 +57,139 @@ const notify = (message, action) => {
   notice.innerHTML = `<span>${escape(message)}</span>${action?'<button type="button" data-action="undo">Ongedaan maken</button>':''}<button type="button" data-action="dismiss" aria-label="Melding sluiten">×</button>`;
   notice.hidden = false;
 };
-function save() {
+function writeBrowser() {
   try {
-    localStorage.setItem(storageKey,JSON.stringify(data));
+    localStorage.setItem(storageKey,JSON.stringify({...data,own:localWardrobe}));
     return true;
   } catch {
-    notify('Opslaan lukt niet. Je wijzigingen blijven beschikbaar zolang dit tabblad openstaat.');
+    notify('Opslaan in deze browser lukt niet.');
     return false;
   }
 }
+function accountStatus() {
+  if(account.state==='loading') return 'Je accountgegevens worden geladen…';
+  if(account.state==='local') return 'Je werkt in deze browser. Log in om je gegevens op meerdere apparaten te bewaren.';
+  if(account.state==='unavailable') return 'Je accountgegevens zijn tijdelijk niet bereikbaar.';
+  if(account.conflict) return 'Je garderobe is op een ander apparaat gewijzigd. Jouw nieuwe wijzigingen zijn nog niet opgeslagen.';
+  if(account.saving) return 'Wijzigingen worden opgeslagen…';
+  if(account.pending) return account.saveError||'Opslaan bij je account is nog niet gelukt.';
+  return account.hasRemote ? 'Je garderobe is opgeslagen bij je account.' : 'Nieuwe wijzigingen worden opgeslagen bij je account.';
+}
+function drawAccount() {
+  const active = account.state==='signed';
+  const warning = account.conflict || account.state==='unavailable' || (active && account.pending && !account.saving);
+  document.querySelector('#account-control').textContent=active?'Mijn account':'Inloggen';
+  accountMessage.hidden=!warning;
+  accountMessage.className=warning?'callout account-message':'';
+  accountMessage.innerHTML=warning?escape(accountStatus())+' '+button(
+    account.conflict?'Bekijk herstelopties':'Probeer opnieuw',
+    account.conflict?'account':account.state==='unavailable'?'reload-account':'retry-account','text-button'):'';
+  const text = document.querySelector('#account-status');
+  if(text) text.textContent=accountStatus();
+}
+async function loadAccount() {
+  account.state='loading';
+  drawAccount();
+  try {
+    const [response,auth]=await Promise.all([
+      fetch('./api/wardrobe',{cache:'no-store',credentials:'same-origin'}),
+      fetch('./api/auth/config',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null)
+    ]);
+    googleAccount=auth?.provider==='google'?auth:null;
+    if([401,404,501].includes(response.status)){
+      account.state='local';
+    }else{
+      if(!response.ok)throw Error('load');
+      const snapshot=await response.json();
+      const tag=response.headers.get('etag');
+      if(!tag)throw Error('revision');
+      account.tag=tag;
+      account.hasRemote=Boolean(snapshot);
+      account.state='signed';
+      data.own=snapshot?{...snapshot,prefs:{...blank,...snapshot.prefs}}:fresh();
+      account.conflict=false;
+      account.pending=null;
+    }
+  }catch{
+    account.state='unavailable';
+  }
+  render();
+  if (new URLSearchParams(location.search).get('login')==='failed') {
+    notify('Inloggen met Google is niet gelukt. Probeer het opnieuw.');
+    history.replaceState(null,'',location.pathname+location.hash);
+  }
+  void checkAi();
+}
+async function flushAccount() {
+  if(account.state!=='signed'||account.saving||account.conflict||!account.pending)return;
+  account.saving=true;
+  account.saveError='';
+  drawAccount();
+  try {
+    while(account.pending){
+      const writing=account.pending;
+      const response=await fetch('./api/wardrobe',{method:'PUT',credentials:'same-origin',
+        headers:{'content-type':'application/json','if-match':account.tag},body:writing});
+      if(response.status===409){account.conflict=true;break;}
+      if(response.status===413){
+        account.saveError='Deze garderobe is te groot om in één keer op te slaan. Download je wijzigingen om ze te bewaren.';
+        break;
+      }
+      if(!response.ok)throw Error('save');
+      const tag=response.headers.get('etag');
+      if(!tag)throw Error('revision');
+      account.tag=tag;
+      account.hasRemote=true;
+      if(account.pending===writing)account.pending=null;
+    }
+  }catch{
+    // Keep the latest snapshot available for a retry.
+  }finally{
+    account.saving=false;
+    drawAccount();
+  }
+}
+function save() {
+  if(data.mode==='own'&&account.state==='signed'){
+    account.pending=JSON.stringify(data.own);
+    void flushAccount();
+    return true;
+  }
+  if(data.mode==='own'&&account.state==='local')localWardrobe=data.own;
+  return writeBrowser();
+}
+function accountDialog() {
+  const active=account.state==='signed';
+  const pending=Boolean(account.pending);
+  const localExists=localWardrobe.items.length||Object.keys(localWardrobe.rejected).length
+    ||JSON.stringify({...blank,...localWardrobe.prefs})!==JSON.stringify(blank);
+  const returnPath=encodeURIComponent(location.pathname+location.hash);
+  showDialog(active?'Mijn account':'Inloggen',`<div class="dialog-body"><p id="account-status">${escape(accountStatus())}</p>
+    ${active?`<p>Open Missing Piece op een ander apparaat en meld je aan met hetzelfde account om je garderobe en voorkeuren terug te zien.</p>
+    <div class="actions">
+    ${!account.hasRemote&&localExists&&!pending?button('Importeer garderobe uit deze browser','import-local','primary'):''}
+    ${account.conflict?`${button('Laad opgeslagen versie','confirm-reload','secondary')}${button('Download mijn wijzigingen','download-local','text-button')}`:''}
+    ${pending&&!account.conflict&&!account.saving?`${button('Opslaan opnieuw proberen','retry-account','secondary')}${button('Download mijn wijzigingen','download-local','text-button')}`:''}
+    ${setupAllowed?button('OpenAI instellen','ai-setup','secondary'):''}
+    ${!pending?(googleAccount?`<form id="vercel-logout" method="post" action="/api/auth/logout"><input type="hidden" name="return_to" value="${escape(location.pathname+location.hash)}"><button class="button secondary" type="submit">Uitloggen</button></form>`:
+    `<a class="button secondary" href="/signout-with-chatgpt?return_to=${returnPath}" target="_top">Uitloggen</a>`):''}</div>`
+    :account.state==='loading'?'':googleAccount?(googleAccount.available?
+    `<a class="button primary" href="/api/auth/start?return_to=${returnPath}">Doorgaan met Google</a>`:
+    '<p>Google-inloggen is nog niet ingesteld voor deze deployment.</p>'):
+    `<p>Gebruik ‘Doorgaan met Google’ op het inlogscherm als je ChatGPT-account aan Google is gekoppeld.</p>
+    <a class="button primary" href="/signin-with-chatgpt?return_to=${returnPath}" target="_top">Naar het inlogscherm</a>`}
+  </div>`);
+}
+function downloadPending() {
+  if(!account.pending)return;
+  const url=URL.createObjectURL(new Blob([account.pending],{type:'application/json'}));
+  const link=document.createElement('a');
+  link.href=url;
+  link.download='missing-piece-wijzigingen.json';
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
 function currentView() {
   return ['advies','voorkeuren'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'garderobe';
 }
@@ -84,6 +221,7 @@ function preferences() {
   return `<section class="panel">${demoBar()}<div class="panel-heading"><h2 tabindex="-1">Waar zoek je iets voor?</h2></div>
   <p class="panel-intro">Je keuzes bepalen welke outfits meetellen in je top 10.</p>
   <form id="preferences" class="prefs-form">
+    <fieldset><legend>In welke collectie wil je zoeken?</legend><div class="choices">${Object.entries(collections).map(([v,label])=>`<label class="chip"><input type="radio" name="collection" value="${v}"${(p.collection??'all')===v?' checked':''}><span>${label}</span></label>`).join('')}</div></fieldset>
     <fieldset><legend>Voor welk seizoen zoek je iets?</legend><div class="choices">${chips('seasons',[...seasons,'Hele jaar'],p.seasons)}</div></fieldset>
     <fieldset><legend>Waar wil je het dragen?</legend><div class="choices">${chips('occasions',Object.keys(occasions),p.occasions)}</div></fieldset>
     <fieldset><legend>Welke stijlen passen bij je? <small>Optioneel</small></legend><div class="choices">${chips('styles',styles,p.styles)}</div></fieldset>
@@ -101,24 +239,171 @@ function preferences() {
   </form></section>`;
 }
 const amount = (n,one,multiple)=>`${n} ${n===1?one:multiple}`;
+async function checkAi() {
+  if(account.state!=='signed'){
+    aiAvailable=false;
+    if(page==='advies')render();
+    return;
+  }
+  try{
+    const response=await fetch('./api/ai/status',{cache:'no-store'});
+    if(!response.ok)throw Error('ai-status');
+    const config=await response.json();
+    aiAvailable=config.configured===true;
+    setupAllowed=config.setup===true;
+  }catch{aiAvailable=false;}
+  if(page==='advies')render();
+  if(setupAllowed&&(location.hash==='#ai-setup'||new URLSearchParams(location.search).get('setup')==='ai'))aiSetupDialog();
+}
+function aiSetupDialog() {
+  if(!setupAllowed)return;
+  showDialog('OpenAI instellen',`<form id="ai-setup" class="modal-form">
+    <p>Voer je eenmalige installatiecode en je OpenAI API-sleutel in. De sleutel wordt versleuteld opgeslagen en na deze stap nooit weergegeven.</p>
+    <div class="fields">
+    <label>Installatiecode<input name="code" type="password" required autocomplete="off" maxlength="100"></label>
+    <label>OpenAI API-sleutel<input name="key" type="password" required autocomplete="off" spellcheck="false" maxlength="400"></label></div>
+    <p id="setup-error" class="form-error" hidden role="alert"></p>
+    <button class="button primary" type="submit">Verbind OpenAI</button>
+  </form>`);
+}
+const currentFingerprint=wardrobe=>JSON.stringify([wardrobe.items.map(({photo,...item})=>item),wardrobe.prefs]);
+const lookupItem=id=>state().advice?.items.find(i=>i.id===id)??catalog.find(i=>i.id===id);
+const aiErrorCopy={
+  'provider-key':'OpenAI accepteert de ingestelde sleutel niet.',
+  'provider-access':'De OpenAI-sleutel heeft geen toegang tot het gekozen model.',
+  'provider-limit':'Het OpenAI-budget of de aanvraaglimiet is bereikt.',
+  'ai-unconfigured':'De OpenAI-koppeling moet nog worden ingesteld.'
+};
+async function requestAdvice() {
+  if(advising||!aiAvailable)return;
+  const wardrobe=state();
+  if(garmentReadiness(wardrobe.items).length)return;
+  const tag=currentFingerprint(wardrobe);
+  const rejectedTag=JSON.stringify(wardrobe.rejected);
+  const mode=data.mode;
+  advising=wardrobe;
+  adviceError='';
+  if(page==='advies')render();
+  try{
+    const response=await fetch('./api/advice',{method:'POST',headers:{'content-type':'application/json'},
+      body:JSON.stringify({items:wardrobe.items.map(({photo,...i})=>i),prefs:wardrobe.prefs,rejected:Object.values(wardrobe.rejected)})});
+    const result=await response.json();
+    if(!response.ok)throw Error(aiErrorCopy[result.error]??'Er kon geen nieuw AI-advies worden gemaakt. Je kunt het opnieuw proberen.');
+    if(tag!==currentFingerprint(wardrobe)||rejectedTag!==JSON.stringify(wardrobe.rejected))return;
+    wardrobe.advice={fingerprint:tag,items:result.items};
+    if(data.mode===mode&&state()===wardrobe)save();
+  }catch(error){
+    adviceError=error.message==='Failed to fetch'?'De verbinding viel weg. Je kunt het opnieuw proberen.':error.message;
+  }finally{
+    advising=null;
+    if(page==='advies')render();
+  }
+}
+function photoHtml(item,className,alt='') {
+  if(!item.id.startsWith('a'))return `<span class="photo-frame ${className}" aria-hidden="true">${icon(item.cat)}</span>`;
+  const src=aiPhotos.get(item.id);
+  return `<span class="photo-frame ${className}" data-photo-id="${item.id}">${src?`<img src="${src}" alt="${escape(alt)}">`:`<span class="photo-state">${photoJobs.get(item.id)==='error'?'Foto tijdelijk onbeschikbaar':'Foto in de maak'}</span>`}</span>`;
+}
+const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+async function fetchPhoto(id) {
+  const endpoint='./api/advice-photo/'+id;
+  let response=await fetch(endpoint);
+  if(response.status===404)response=await fetch(endpoint,{method:'POST'});
+  for(let tries=0;response.status===202;tries++){
+    if(tries>=30)throw Error('photo-timeout');
+    await delay(3000);
+    response=await fetch(endpoint,{method:'POST'});
+  }
+  if(!response.ok||!response.headers.get('content-type')?.startsWith('image/'))throw Error('photo');
+  return URL.createObjectURL(await response.blob());
+}
+function pumpPhotoQueue() {
+  if(photosInProgress>=2)return;
+  for(const [id,status] of photoJobs){
+    if(status!=='queued')continue;
+    photosInProgress++;
+    photoJobs.set(id,'loading');
+    void fetchPhoto(id).then(src=>{
+      const previous=aiPhotos.get(id);
+      if(previous)URL.revokeObjectURL(previous);
+      aiPhotos.set(id,src);
+      photoJobs.set(id,'done');
+      document.querySelectorAll(`[data-photo-id="${id}"]`).forEach(frame=>{
+        const img=document.createElement('img');
+        img.src=src;img.alt='';
+        frame.replaceChildren(img);
+      });
+    }).catch(()=>{
+      photoJobs.set(id,'error');
+      document.querySelectorAll(`[data-photo-id="${id}"] .photo-state`).forEach(label=>{label.textContent='Foto tijdelijk onbeschikbaar';});
+    }).finally(()=>{photosInProgress--;pumpPhotoQueue();});
+    if(photosInProgress>=2)break;
+  }
+}
+function queuePhotos(items) {
+  for(const {item} of items)if(item.id.startsWith('a')&&!photoJobs.has(item.id))photoJobs.set(item.id,'queued');
+  pumpPhotoQueue();
+}
 function recordHTML(row) {
   const i = row.item;
   const counts = [row.ownNew?amount(row.ownNew,'nieuwe look','nieuwe looks'):'',row.ownImproved?amount(row.ownImproved,'verbeterde look','verbeterde looks'):''].filter(Boolean).join(' · ');
   const added = [row.addedNew?amount(row.addedNew,'nieuwe look','nieuwe looks'):'',row.addedImproved?amount(row.addedImproved,'verbeterde look','verbeterde looks'):''].filter(Boolean).join(' · ');
-  return `<li class="rec"><div class="rec-top"><span class="rec-rank" aria-label="Plek ${row.rank}">${row.rank}.</span><span class="rec-icon" style="--swatch:${colors[i.color]}">${icon(i.cat)}</span><div><h3>${escape(i.name)}</h3><p class="meta">Richtprijs circa ${eur(i.price)} · ${escape(list(row.covered))}</p></div></div>
+  return `<li class="rec"><div class="rec-top"><span class="rec-rank" aria-label="Plek ${row.rank}">${row.rank}.</span>
+  <button type="button" class="rec-item" data-action="shop" data-id="${i.id}" aria-label="Bekijk foto en winkels: ${escape(i.name)}">
+  ${photoHtml(i,'rec-photo')}
+  <span><span class="rec-title">${escape(i.name)}</span><span class="meta">Richtprijs circa ${eur(i.price)} · ${escape(list(row.covered))}</span><span class="rec-link">Bekijk foto en winkels</span></span></button></div>
   <p class="caption"><strong>${counts}</strong> met je huidige garderobe. ${escape(row.examples[0].reason)}</p>
+  ${i.detail?`<p class="meta rec-detail">${escape(i.shade)} · ${escape(i.construction)} · ${escape(i.detail)}</p>`:''}
   <div class="rec-actions"><button class="clear" data-action="feedback" data-id="${i.id}" aria-label="Past niet bij mij: ${escape(i.name)}">Past niet bij mij</button></div>
   <details><summary>Bekijk outfits en uitleg</summary>
   <ul class="looks">${row.examples.map(look=>`<li>${look.pieces.map(item=>item===i?`<strong>${escape(item.name)}</strong>`:escape(item.name)).join(' + ')}<small>${escape(look.season)} · ${escape(list(look.occasions))} · ${escape(look.reason)}</small></li>`).join('')}</ul>
   <p class="tip">${row.rank===1?'Dit item levert de hoogste gewogen winst van de beschikbare suggesties op.':`Na de hoger geplaatste suggesties voegt dit item nog ${added} toe in de gekozen periode.`}${row.effect?' Eerdere feedback over vergelijkbare items telt mee.':''}${row.trend?' Een actueel, passend trendsignaal heeft beperkt meegewogen.':''}</p>
   </details></li>`;
 }
+let ranking={key:null,status:'idle',result:null,worker:null};
+function cancelRanking(){
+  ranking.worker?.terminate();
+  ranking={key:null,status:'idle',result:null,worker:null};
+}
+function rankWardrobe(wardrobe,candidates){
+  const key=JSON.stringify([currentFingerprint(wardrobe),wardrobe.rejected,trends,candidates]);
+  if(key===ranking.key)return ranking;
+  cancelRanking();
+  const task={key,status:'pending',result:null,worker:null};
+  ranking=task;
+  try{
+    const worker=new Worker(new URL('./ranking-worker.js',import.meta.url),{type:'module'});
+    task.worker=worker;
+    function finish(result){
+      if(ranking!==task)return;
+      worker.terminate();
+      task.worker=null;
+      task.status=result.error?'error':'done';
+      task.result=result;
+      if(page==='advies')render();
+    }
+    worker.addEventListener('message',event=>finish(event.data),{once:true});
+    worker.addEventListener('error',()=>finish({error:true}),{once:true});
+    worker.addEventListener('messageerror',()=>finish({error:true}),{once:true});
+    worker.postMessage({items:wardrobe.items.map(({photo,...item})=>item),prefs:wardrobe.prefs,
+      rejected:wardrobe.rejected,trends,candidates});
+  }catch{
+    task.worker?.terminate();
+    task.status='error';
+  }
+  return task;
+}
+
 function results() {
   const {items,prefs,rejected} = state();
   if (garmentReadiness(items).length) return `<section class="panel">${demoBar()}<div class="panel-heading"><h2 tabindex="-1">Je aankoopadvies</h2></div><div class="empty"><h3>Voeg eerst een volledige outfit toe</h3><p>Je mist nog ${list(garmentReadiness(items))}.</p><div class="actions">${button('Naar mijn garderobe','wardrobe','primary')}${button('Probeer een voorbeeld','demo','text-button')}</div></div></section>`;
-  const {rows,baseline} = recommendations(items,prefs,rejected,trends);
+  const readyAdvice=state().advice?.fingerprint===currentFingerprint(state())?state().advice:null;
+  const calculation=rankWardrobe(state(),readyAdvice?.items??[]);
+  const {rows=[],baseline=0,missingRain=[]}=calculation.result??{};
+  const rainTip=missingRain.length?`Voor dit weer heeft een outfit ${list(missingRain.map(category=>category==='layer'?'een waterbestendige jas':'waterbestendige schoenen'))} nodig. Voeg toe wat je al hebt of pas het weerfilter aan.`:'';
+  if(rows.length)queueMicrotask(()=>queuePhotos(rows));
   const scope = [
-    list(prefs.seasons), prefs.climate, prefs.setting, list(prefs.occasions),
+    collections[prefs.collection??'all'], list(prefs.seasons), prefs.climate, prefs.setting, list(prefs.occasions),
     ...(prefs.styles.length ? [list(prefs.styles)] : []),
     ...(prefs.budget !== '' ? ['Maximaal '+eur(prefs.budget)+' per item'] : []),
     ...(prefs.exclusions.length ? ['Zonder '+list(prefs.exclusions)] : [])
@@ -126,11 +411,17 @@ function results() {
   return `<section class="panel">${demoBar()}<div class="results-header"><div><h2 tabindex="-1">Je aankoopadvies</h2><p>${escape(scope.join(' · '))}</p></div>${button('Voorkeuren aanpassen','prefs','secondary')}</div>
   <p class="tip">${amount(baseline,'sterke look','sterke looks')} met je huidige garderobe in deze selectie.${rows.length?` ${amount(rows.length,'aanbeveling','aanbevelingen')} met aantoonbare outfitwinst.`:''}</p>
   ${Object.keys(rejected).length?button('Afgewezen items bekijken','history','text-button'):''}
-  ${rows.length?`<ol class="results-list">${rows.map(recordHTML).join('')}</ol>`:`<div class="empty"><h3>Geen passende toevoeging gevonden</h3><p>Voeg meer eigen kleding toe of pas je filters aan voor nieuwe mogelijkheden.</p><div class="actions">${button('Voorkeuren aanpassen','prefs','primary')}${button('Naar mijn garderobe','wardrobe','text-button')}</div></div>`}
+  ${aiAvailable&&readyAdvice&&!advising?button('Maak nieuw AI-advies','generate','text-button'):''}
+  ${adviceError?`<p class="form-error" role="alert">${escape(adviceError)}</p>`:''}
+  ${advising?`<div class="callout" role="status">De AI bekijkt je kleding, voorkeuren en feedback. Daarna worden de foto's gemaakt. Dit kan even duren.</div>`:''}
+  ${rows.length?`<ol class="results-list">${rows.map(recordHTML).join('')}</ol>`:advising||(readyAdvice&&calculation.status!=='done')?'':`<div class="empty"><h3>${readyAdvice?'Geen passende toevoeging gevonden':'Jouw AI-advies'}</h3>
+    <p>${readyAdvice?escape(rainTip||'Voeg meer kleding toe of pas je voorkeuren aan.'):aiAvailable?'De AI stelt nieuwe kledingstukken voor die werken met jouw garderobe.':aiAvailable===null?'De AI-koppeling wordt gecontroleerd.':'De AI-koppeling moet beschikbaar zijn om nieuwe aanbevelingen te maken.'}</p>
+    <div class="actions">${aiAvailable?button('Maak AI-advies','generate','primary'):setupAllowed?button('OpenAI instellen','ai-setup','primary'):''}${button('Naar mijn garderobe','wardrobe','text-button')}</div></div>`}
   </section>`;
 }
 function render() {
   page = currentView();
+  if(page!=='advies'&&ranking.status==='pending')cancelRanking();
   document.querySelector('.hero').hidden = page!=='garderobe';
   document.querySelectorAll('nav a').forEach(a => a.dataset.view===(page==='garderobe'?'garderobe':'advies')
     ? a.setAttribute('aria-current','page') : a.removeAttribute('aria-current'));
@@ -138,12 +429,13 @@ function render() {
   guide.innerHTML = `<h2>Zo werkt het</h2><ol>
     <li class="${page==='garderobe'?'active':''}"><button data-action="wardrobe"><span class="step-number">1</span><span><strong>Voeg kleding toe</strong><small>Begin met een volledige outfit.</small></span></button></li>
     <li class="${page==='voorkeuren'?'active':''}"><button data-action="prefs"><span class="step-number">2</span><span><strong>Kies seizoen en stijl</strong><small>Geef aan wanneer je het wilt dragen.</small></span></button></li>
-    <li class="${page==='advies'?'active':''}"><button data-action="${ready?'results':'prefs'}"><span class="step-number">3</span><span><strong>Bekijk je aanbevelingen</strong><small>Ontdek de outfits achter elk advies.</small></span></button></li></ol><small class="privacy">Je garderobe en feedback worden bewaard in deze browser.</small>`;
+    <li class="${page==='advies'?'active':''}"><button data-action="${ready?'results':'prefs'}"><span class="step-number">3</span><span><strong>Bekijk je aanbevelingen</strong><small>Ontdek de outfits achter elk advies.</small></span></button></li></ol><small class="privacy">Je garderobe, voorkeuren en feedback worden opgeslagen bij je account wanneer je bent ingelogd.</small>`;
   root.innerHTML = page==='garderobe'?wardrobe():page==='voorkeuren'?preferences():results();
+  drawAccount();
 }
 
 function showDialog(title,content) {
-  previousTrigger = document.activeElement;
+  if(!dialog.open)previousTrigger = document.activeElement;
   dialog.innerHTML = `<div class="dialog-heading"><h2 id="dialog-title">${escape(title)}</h2><button class="close" type="button" data-action="close" aria-label="Sluiten">×</button></div>${content}`;
   if (!dialog.open) dialog.showModal();
 }
@@ -172,8 +464,52 @@ function itemDialog(item) {
     <p role="alert" class="form-error" id="item-error" hidden></p>
   </form>`);
 }
+async function shopDialog(id) {
+  const item=lookupItem(id);
+  if(!item)return;
+  const prefs=state().prefs;
+  showDialog(item.name,`<div class="dialog-body shop-dialog">
+    <figure>${photoHtml(item,'shop-photo',item.name)}<figcaption>${item.id.startsWith('a')?'Gegenereerde foto van de aanbevolen uitvoering':'Voorbeeldfoto van het aanbevolen kledingtype'}</figcaption></figure>
+    ${item.detail?`<p>${escape([item.shade,item.construction,item.detail].join(' · '))}</p>`:''}
+    <p>${escape([collections[item.collection]==='Maakt niet uit'?'Unisex':collections[item.collection],item.color,item.material,item.fit].join(' · '))}</p>
+    ${photoJobs.get(id)==='error'?button('Foto opnieuw maken','retry-photo','secondary',`data-id="${id}"`):''}
+    <section aria-label="Winkels"><h3>Waar te koop</h3><div id="shop-results" role="status"><p>Wij zoeken naar een bevestigd artikel…</p></div></section>
+  </div>`);
+  const result=dialog.querySelector('#shop-results');
+  if(item.id.startsWith('a')){
+    try{
+      const response=await fetch('./api/advice-shop/'+id,{method:'POST'});
+      if(!response.ok)throw Error('shop');
+      const offers=await response.json();
+      const budget=prefs.budget===''?Infinity:Number(prefs.budget);
+      const matches=offers.filter(offer=>offer.price<=budget&&offer.url.startsWith('https://'));
+      if(result.isConnected)result.innerHTML=matches.length?`<ul class="shop-results">${matches.map(offer=>`<li><strong>${escape(offer.title)}</strong><small>${escape(offer.retailer)} · ${eur(offer.price)} bij controle</small><a class="button secondary" href="${escape(offer.url)}" target="_blank" rel="noopener noreferrer">Bekijk exact artikel</a></li>`).join('')}</ul><p class="tip">De winkel toont de actuele prijs en voorraad per maat.</p>`:'<p>Voor deze specifieke uitvoering is geen exact winkelartikel bevestigd binnen je budget.</p>';
+    }catch{
+      if(result.isConnected)result.innerHTML='<p>Het zoeken naar winkelartikelen is tijdelijk niet gelukt.</p>'+button('Probeer opnieuw','shop','secondary',`data-id="${id}"`);
+    }
+    return;
+  }
+  try {
+    const live=await fetch('./api/shop?item='+encodeURIComponent(id),{cache:'no-store'});
+    if(!live.ok&&live.status!==404)throw Error('offers');
+    if(live.status===404){
+      offersRequest??=fetch(new URL('shop-offers.json',import.meta.url),{cache:'no-cache'}).then(response=>{
+        if(!response.ok)throw Error('offers');
+        return response.json();
+      });
+    }
+    const data=live.ok?await live.json():await offersRequest;
+    if(!result.isConnected)return;
+    const matches=exactOffers(data,item,prefs);
+    result.innerHTML=matches.length?`<ul class="shop-results">${matches.map(offer=>`<li><strong>${escape(offer.title)}</strong><small>${escape(offer.details)}</small><small>${escape(offer.retailer)} · ${eur(offer.price)} bij controle</small><a class="button secondary" href="${escape(offer.url)}" target="_blank" rel="noopener noreferrer">Bekijk dit artikel bij ${escape(offer.retailer)}</a></li>`).join('')}</ul><p class="tip">De winkel toont de actuele prijs en voorraad per maat.</p>`
+      :'<p>Er is nog geen bevestigd winkelartikel dat past bij deze aanbeveling en je keuzes.</p>';
+  }catch{
+    offersRequest=undefined;
+    if(result.isConnected)result.innerHTML='<p>Winkels laden lukt even niet.</p>'+button('Probeer opnieuw','shop','secondary',`data-id="${id}"`);
+  }
+}
 function feedbackDialog(id) {
-  const item = catalog.find(entry=>entry.id===id);
+  const item = lookupItem(id);
   if (!item) return;
   showDialog('Waarom past dit item niet?',`<form id="feedback" class="modal-form" data-id="${item.id}">
     <p><strong>${escape(item.name)}</strong>. Je keuze verwijdert deze suggestie en helpt om vergelijkbare aankopen beter te beoordelen.</p>
@@ -188,13 +524,13 @@ function historyDialog() {
 function explain() {
   showDialog('Hoe wordt je advies gemaakt?',`<div class="dialog-body">
     <p><strong>1. We beginnen bij je eigen outfits.</strong> Kleur, silhouet, materiaal en formaliteit bepalen samen welke combinaties bij je stijl en gelegenheid passen.</p>
-    <p><strong>2. We houden rekening met je keuzes.</strong> Een look telt alleen mee als hij draagbaar is in een gekozen seizoen. Budget en uitgesloten materialen begrenzen de aankopen. Zonder eigen klimaatkeuze rekenen we met een gematigd klimaat.</p>
+    <p><strong>2. We houden rekening met je keuzes.</strong> De gekozen kledingcollectie bepaalt welke nieuwe items in aanmerking komen. Een look telt alleen mee als hij draagbaar is in een gekozen seizoen. Budget en uitgesloten materialen begrenzen de aankopen. Zonder eigen klimaatkeuze rekenen we met een gematigd klimaat.</p>
     <p><strong>3. We rangschikken op extra outfits.</strong> We proberen ieder kandidaat-item met je eigen kleding. Nieuwe looks tellen zwaarder mee dan kleine verbeteringen. Vanaf plek 2 rekenen we ook met eerdere aanbevelingen, zodat hetzelfde voordeel minder vaak wordt beloond.</p>
     <p><strong>4. Je feedback werkt meteen door.</strong> Een afwijzing verbergt het item. Je reden kan vergelijkbare items lager zetten. Je kunt je keuze altijd terugdraaien.</p>
   </div>`);
 }
 function updateRejections(id, reason) {
-  const item = catalog.find(entry=>entry.id===id);
+  const item = lookupItem(id);
   if (!item || !reason) return;
   state().rejected[id] = {item,reason};
   undoRejected = {id,mode:data.mode};
@@ -220,18 +556,47 @@ document.addEventListener('click', event => {
   const target = event.target.closest('[data-action]');
   if (!target) return;
   const {action,id} = target.dataset;
+  if (data.mode==='own'&&['loading','unavailable'].includes(account.state)&&['start','add','edit','prefs','feedback'].includes(action)){
+    notify(accountStatus());return;
+  }
   switch (action) {
-    case 'start': if(data.mode!=='own'){data.mode='own';save();} navigate('garderobe');itemDialog();break;
+    case 'start': if(data.mode!=='own'){data.mode='own';writeBrowser();} navigate('garderobe');itemDialog();break;
     case 'add': itemDialog();break;
     case 'edit': itemDialog(state().items.find(item=>item.id===id));break;
-    case 'own': data.mode='own';save();navigate('garderobe');break;
-    case 'demo': data.mode='demo';save();navigate('voorkeuren');break;
+    case 'own': data.mode='own';writeBrowser();navigate('garderobe');break;
+    case 'demo': data.mode='demo';writeBrowser();navigate('voorkeuren');break;
     case 'prefs': navigate('voorkeuren');break;
     case 'wardrobe': navigate('garderobe');break;
     case 'results': navigate('advies');break;
     case 'how': explain();break;
+    case 'account': accountDialog();break;
+    case 'ai-setup': aiSetupDialog();break;
+    case 'generate': void requestAdvice();break;
+    case 'retry-ranking': cancelRanking();render();break;
+    case 'retry-photo':
+      if(photoJobs.get(id)==='error'){
+        photoJobs.set(id,'queued');
+        document.querySelectorAll(`[data-photo-id="${id}"] .photo-state`).forEach(label=>{label.textContent='Foto in de maak';});
+        target.remove();
+        pumpPhotoQueue();
+      }
+      break;
+    case 'retry-account': void flushAccount();break;
+    case 'reload-account': void loadAccount();break;
+    case 'import-local':
+      if(account.state==='signed'&&!account.hasRemote&&!account.pending){
+        data.own=structuredClone(localWardrobe);
+        data.mode='own';
+        save();writeBrowser();dialog.close();render();
+      }
+      break;
+    case 'confirm-reload':
+      showDialog('Opgeslagen versie laden?',`<p class="panel-intro">Je wijzigingen in dit tabblad worden vervangen door de versie in je account.</p><div class="actions">${button('Laad opgeslagen versie','discard-reload','primary')}${button('Annuleren','account','text-button')}</div>`);break;
+    case 'discard-reload': dialog.close();void loadAccount();break;
+    case 'download-local': downloadPending();break;
     case 'history': historyDialog();break;
     case 'feedback': feedbackDialog(id);break;
+    case 'shop': void shopDialog(id);break;
     case 'restore': restoreRejected(id);historyDialog();break;
     case 'undo': if(undoRejected) restoreRejected(undoRejected.id,undoRejected.mode);break;
     case 'dismiss': notice.hidden=true;break;
@@ -274,9 +639,28 @@ async function readPhoto(file) {
   }
 }
 document.addEventListener('submit',async event=>{
+  if(event.target.id==='vercel-logout')return;
   event.preventDefault();
   const form=event.target;
+  if(data.mode==='own'&&['loading','unavailable'].includes(account.state)){notify(accountStatus());return;}
   const f=new FormData(form);
+  if(form.id==='ai-setup'){
+    const submit=form.querySelector('button[type="submit"]');
+    const error=form.querySelector('#setup-error');
+    submit.disabled=true;
+    error.hidden=true;
+    try{
+      const response=await fetch('./api/ai/setup',{method:'POST',headers:{'content-type':'application/json'},
+        body:JSON.stringify({code:String(f.get('code')).trim(),key:String(f.get('key')).trim()})});
+      if(!response.ok)throw Error(response.status===409?'OpenAI is al gekoppeld.':'De installatiecode of sleutel kon niet worden opgeslagen.');
+      form.reset();dialog.close();history.replaceState(null,'',location.pathname+'#garderobe');
+      notify('OpenAI is gekoppeld. Je kunt nu AI-advies aanvragen.');
+      await checkAi();
+      render();
+    }catch(cause){error.textContent=cause.message;error.hidden=false;}
+    finally{submit.disabled=false;}
+    return;
+  }
   if (form.id==='preferences') {
     if (!f.getAll('occasions').length) {
       const error=form.querySelector('#prefs-error');
@@ -285,9 +669,9 @@ document.addEventListener('submit',async event=>{
       form.querySelector('[name="occasions"]').focus();
       return;
     }
-    state().prefs={seasons:f.getAll('seasons'),occasions:f.getAll('occasions'),styles:f.getAll('styles'),exclusions:f.getAll('exclusions'),
+    state().prefs={collection:f.get('collection')??'all',seasons:f.getAll('seasons'),occasions:f.getAll('occasions'),styles:f.getAll('styles'),exclusions:f.getAll('exclusions'),
       climate:f.get('climate'),setting:f.get('setting'),budget:f.get('budget')};
-    save();navigate('advies');
+    save();navigate('advies');void requestAdvice();
   }
   if(form.id==='feedback') updateRejections(form.dataset.id,reasons[Number(f.get('reason'))]);
   if(form.id==='garment'){
@@ -321,6 +705,8 @@ document.addEventListener('submit',async event=>{
 window.addEventListener('popstate',render);
 window.addEventListener('hashchange',render);
 render();
+void loadAccount();
+window.addEventListener('online',()=>{if(account.state==='unavailable')void loadAccount();else void flushAccount();});
 fetch(new URL('trends.json',import.meta.url),{cache:'no-cache'}).then(response=>response.ok?response.json():[]).then(entries=>{
   if(Array.isArray(entries)&&entries.length){trends=entries;if(page==='advies')render();}
 }).catch(()=>{});

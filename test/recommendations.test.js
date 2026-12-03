@@ -69,3 +69,23 @@ test('multi-season totals deduplicate appearances and weather constraints still 
     assert.ok(look.pieces.find(item=>item.cat==='layer').rain);
   }
 });
+
+test('formal recommendations apply the dress code to the outer layer',()=>{
+  const wardrobe=[sample[1],sample[4],sample[7]];
+  const rows=assess({seasons:['Herfst'],occasions:['Formele gelegenheid'],budget:'65'}, {}, wardrobe).rows;
+  assert.ok(rows.length);
+  assert.ok(!rows.some(row=>row.item.id==='c27'));
+  for(const row of rows)for(const look of row.examples){
+    assert.ok(look.pieces.filter(piece=>piece.cat!=='accessory').every(piece=>piece.form>=2));
+  }
+});
+
+test('outdoor rain feedback distinguishes missing protection from an empty catalog',()=>{
+  const prefs={seasons:['Herfst'],setting:'Vooral buiten',climate:'Zacht en regenachtig',occasions:['Buiten']};
+  const empty=assess(prefs);
+  assert.deepEqual(empty.missingRain,['layer','shoes']);
+  assert.equal(empty.rows.length,0);
+  const withJacket=assess(prefs,{},[...sample,catalog[28]]);
+  assert.ok(withJacket.rows.some(row=>row.item.cat==='shoes'&&row.item.rain));
+  assert.equal(withJacket.missingRain,undefined);
+});

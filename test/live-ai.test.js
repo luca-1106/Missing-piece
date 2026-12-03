@@ -1,0 +1,125 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import worker from '../dist/server/index.js';
+import {blank,sample} from '../dist/catalog.js';
+
+function bucket(){
+  const files=new Map();
+  return {
+    async head(key){return files.get(key)??null;},
+    async get(key){return files.get(key)??null;},
+    async delete(key){files.delete(key);},
+    async put(key,value,opts){
+      if(opts?.onlyIf?.has('if-none-match')&&files.has(key))return null;
+      const row={body:value,uploaded:new Date(),json:async()=>JSON.parse(value)};
+      files.set(key,row);
+      return row;
+    }
+  };
+}
+const origin='https://missing-piece.example';
+const request=(path,body,user='owner')=>new Request(origin+path,{
+  method:body===undefined?'GET':'POST',
+  headers:{origin,'content-type':'application/json','oai-authenticated-user-id':user},
+  ...(body===undefined?{}:{body:JSON.stringify(body)})
+});
+const candidate={name:'Zachtgrijs wollen kraagjack',kind:'kort kraagjack',shade:'zacht antraciet',
+  cat:'layer',color:'grijs',material:'Wol',fit:'Recht',collection:'all',construction:'kort geweven wol',
+  detail:'drie matte knopen en rechte steekzakken',rationale:'Past bij de grijze pantalon.',price:75,
+  warmth:1,form:2,rain:false,styles:['Minimalistisch']};
+const confirmed={name:'Beige wollen kraagjack',kind:'kort kraagjack',shade:'zandkleurig beige',
+  cat:'layer',color:'beige',material:'Wol',fit:'Recht',collection:'all',construction:'kort geweven wol',
+  detail:'drie matte knopen en rechte steekzakken',rationale:'Past bij de grijze pantalon.',price:75,
+  warmth:1,form:2,rain:false,styles:['Minimalistisch']};
+test('AI uses the handbook, applies hard criteria and caches a checked photo across requests', async t=>{
+  const env={BUCKET:bucket(),OPENAI_API_KEY:'fake'};
+  let prompts=0,photos=0,checks=0;
+  t.mock.method(globalThis,'fetch',async (url,options)=>{
+    const payload=JSON.parse(options.body);
+    const output=text=>Response.json({output:[{content:[{type:'output_text',text:JSON.stringify(text)}]}]});
+    if(String(url).endsWith('/images/generations')){
+      photos++;
+      assert.match(payload.prompt,/kort kraagjack/);
+      assert.match(payload.prompt,/drie matte knopen/);
+      return Response.json({data:[{b64_json:Buffer.from([255,216,255,217]).toString('base64')}]});
+    }
+    if(payload.text.format.name==='image_check'){
+      checks++;
+      return output({approved:true});
+    }
+    prompts++;
+    assert.match(payload.input[0].content,/Handboek voor outfitbeoordeling/);
+    const input=JSON.parse(payload.input[1].content);
+    assert.deepEqual(input.prefs.seasons,['Herfst']);
+    assert.equal(input.items[0].photo,undefined);
+    assert.deepEqual(input.rejected.map(entry=>entry.reason),['Te netjes']);
+    return output({items:[confirmed,candidate,{...confirmed,name:'Nieuwe naam'},
+      {...candidate,collection:'women'},{...candidate,material:'Leer'},{...candidate,price:200}]});
+  });
+  const result=await worker.fetch(request('/api/advice',{items:sample,
+    prefs:{...blank,collection:'men',seasons:['Herfst'],budget:'100',exclusions:['Leer']},
+    rejected:[{item:sample[0],reason:'Te netjes'}]}),env);
+  assert.equal(result.status,200);
+  const items=(await result.json()).items;
+  assert.equal(items.length,2);
+  assert.match(items[0].id,/^a[0-9a-f]{32}$/);
+  assert.equal((await worker.fetch(request(items[0].photo,{},'other-user'),env)).status,404);
+  assert.equal((await worker.fetch(request(items[0].photo),env)).status,404);
+  assert.equal((await worker.fetch(request(items[0].photo,{}),env)).headers.get('content-type'),'image/jpeg');
+  assert.equal((await worker.fetch(request(items[0].photo,{}),env)).status,200);
+  assert.equal((await worker.fetch(request(items[0].photo),env)).status,200);
+  assert.deepEqual([prompts,photos,checks],[1,1,1]);
+});
+test('setup code is single-use and the API key is stored encrypted',async()=>{
+  const code='temporary-setup-code-for-test';
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code));
+  const env={BUCKET:bucket(),AI_SETUP_CODE_HASH:Buffer.from(digest).toString('hex'),
+    AI_KEY_ENCRYPTION_KEY:Buffer.alloc(32,27).toString('base64')};
+  const key='sk-proj-000000000000000000000000000000000000000000';
+  assert.deepEqual(await (await worker.fetch(request('/api/ai/status'),env)).json(),{configured:false,setup:true});
+  assert.equal((await worker.fetch(request('/api/ai/setup',{code:'wrong-setup-code-for-test',key}),env)).status,403);
+  assert.equal((await worker.fetch(request('/api/ai/setup',{code,key}),env)).status,200);
+  assert.equal((await worker.fetch(request('/api/ai/setup',{code,key}),env)).status,409);
+  assert.doesNotMatch((await env.BUCKET.get('private/config/openai-v1.json')).body,/sk-proj/);
+  assert.deepEqual(await (await worker.fetch(request('/api/ai/status'),env)).json(),{configured:true,setup:false});
+});
+
+test('shopping lookup accepts cited product pages with a verified SKU and rejects general search pages',async t=>{
+  const env={BUCKET:bucket(),OPENAI_API_KEY:'fake'};
+  const detailUrl='https://johnhenric.com/nl/wollen-jack-a12345';
+  const genericUrl='https://johnhenric.com/nl/kleding';
+  const evidence={sku:'A12345',kindEvidence:'kort kraagjack',colorEvidence:'zandkleurig beige',
+    materialEvidence:'geweven wol',fitEvidence:'rechte pasvorm',detailEvidence:'drie matte knopen en rechte steekzakken',
+    collectionEvidence:'unisex'};
+  let searches=0,productReads=0;
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    if(String(url)===detailUrl){
+      productReads++;
+      const product={'@type':'Product',name:'Beige wollen kraagjack',sku:'A12345',
+        offers:{price:75,priceCurrency:'EUR',availability:'https://schema.org/InStock'}};
+      return new Response(`<body>Dit is een kort kraagjack in zandkleurig beige, met een rechte pasvorm en geweven wol.
+Unisex, met drie matte knopen en rechte steekzakken.
+<script type="application/ld+json">${JSON.stringify(product)}</script></body>`,{headers:{'content-type':'text/html'}});
+    }
+    assert.ok(String(url).endsWith('/responses'));
+    const payload=JSON.parse(options.body);
+    const output=payload.tools?(searches++,{
+      text:JSON.stringify({matches:[{...evidence,url:genericUrl},{...evidence,url:detailUrl}]}),
+      annotations:[{type:'url_citation',url:detailUrl},{type:'url_citation',url:genericUrl}]
+    }):{text:JSON.stringify({items:[confirmed]})};
+    return Response.json({output:[{content:[{type:'output_text',...output}]}]});
+  });
+  const result=await worker.fetch(request('/api/advice',{items:sample,prefs:blank}),env);
+  assert.equal(result.status,200);
+  const [{id}]= (await result.json()).items;
+  const path='/api/advice-shop/'+id;
+  assert.equal((await worker.fetch(request(path,{},'other-user'),env)).status,404);
+  const searched=await worker.fetch(request(path,{}),env);
+  assert.equal(searched.status,200);
+  const links=await searched.json();
+  assert.equal(links.length,1);
+  assert.equal(links[0].url,detailUrl);
+  assert.equal(links[0].price,75);
+  assert.deepEqual(await (await worker.fetch(request(path,{}),env)).json(),links);
+  assert.deepEqual([searches,productReads],[1,1]);
+});

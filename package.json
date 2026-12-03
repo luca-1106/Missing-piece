@@ -3,6 +3,15 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test"
+    "test": "node scripts/build-worker.mjs && node --test",
+    "build": "node scripts/build-worker.mjs",
+    "dev": "node scripts/dev.mjs"
+  },
+  "dependencies": {
+    "@vercel/blob": "2.9.0",
+    "jose": "6.2.19"
+  },
+  "engines": {
+    "node": "24.x"
   }
 }

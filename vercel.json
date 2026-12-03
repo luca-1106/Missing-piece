@@ -1,0 +1,16 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "",
+  "outputDirectory": "dist",
+  "functions": {
+    "api/runtime.js": {
+      "maxDuration": 300,
+      "includeFiles": "{outfit-handboek.md,dist/shop-offers.json}"
+    }
+  },
+  "rewrites": [
+    { "source": "/api/:route(wardrobe|shop|advice)", "destination": "/api/runtime?__route=:route" },
+    { "source": "/api/:group(auth|ai|advice-photo|advice-shop)/:item", "destination": "/api/runtime?__route=:group/:item" }
+  ]
+}

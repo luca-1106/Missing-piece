@@ -11,9 +11,13 @@ export const materials = ['Katoen','Linnen','Wol','Denim','Leer','Suède','Synth
 export const fits = ['Aansluitend', 'Recht', 'Ruim'];
 export const weights = ['Licht', 'Middel', 'Warm'];
 export const climates = {'Gematigd':0,'Heet en vochtig':-2,'Zacht en regenachtig':0,'Koud en droog':2,'Koud en regenachtig':2};
-export const blank = {seasons:['Hele jaar'], climate:'Gematigd', setting:'Binnen en buiten', styles:[], occasions:['Dagelijks'], budget:'', exclusions:[]};
+export const collections = {all:'Maakt niet uit',men:'Herenmode',women:'Damesmode'};
+export const blank = {collection:'all',seasons:['Hele jaar'], climate:'Gematigd', setting:'Binnen en buiten', styles:[], occasions:['Dagelijks'], budget:'', exclusions:[]};
+// Collection describes the offered garment variant, independent of the wearer's identity.
+const womenswear = new Set([2,5,6,11,12,13,14,15,16,22,32,35]);
+const menswear = new Set([0,1,3,17,18,23,26]);
 export const catalog = [
-['Linnen overhemd','top','ecru','Linnen','Ruim',0,2,45,0,'Minimalistisch|Casual|Smart casual|Bescheiden'],
+['Lichtbeige linnen overhemd','top','beige','Linnen','Ruim',0,2,45,0,'Minimalistisch|Casual|Smart casual|Bescheiden'],
 ['Lichtblauw popeline overhemd','top','blauw','Katoen','Recht',0,3,45,0,'Smart casual|Zakelijk'],
 ['Antracietkleurige coltrui','top','grijs','Wol','Aansluitend',2,3,65,0,'Minimalistisch|Zakelijk|Vintage'],
 ['Bordeauxrode merinotrui','top','bordeaux','Wol','Recht',2,2,65,0,'Smart casual|Vintage|Zakelijk'],
@@ -31,7 +35,7 @@ export const catalog = [
 ['Donkerblauwe jumpsuit','dress','navy','Katoen','Recht',1,2,75,0,'Smart casual|Vintage|Casual'],
 ['Olijfgroene lange tuniekset','dress','groen','Linnen','Ruim',0,3,95,0,'Bescheiden|Ceremonieel'],
 ['Bruine suède loafers','shoes','bruin','Suède','Recht',1,3,80,0,'Smart casual|Vintage|Zakelijk'],
-['Zwarte leren loafers','shoes','zwart','Leer','Recht',1,3,85,1,'Smart casual|Zakelijk|Formeel'],
+['Zwarte leren loafers','shoes','zwart','Leer','Recht',1,3,85,0,'Smart casual|Zakelijk|Formeel'],
 ['Ecru retro sneakers','shoes','ecru','Synthetisch','Recht',1,1,75,0,'Casual|Streetwear|Sportief'],
 ['Bruine leren sandalen','shoes','bruin','Leer','Recht',0,1,50,0,'Casual|Minimalistisch|Vintage'],
 ['Zwarte gevoerde regenlaarzen','shoes','zwart','Synthetisch','Recht',2,1,85,1,'Outdoor|Casual'],
@@ -50,7 +54,8 @@ export const catalog = [
 ['Antracietkleurige wollen sjaal','accessory','grijs','Wol','Recht',2,2,35,0,'Minimalistisch|Outdoor|Casual'],
 ['Zijden ecru sjaal','accessory','ecru','Zijde','Recht',0,3,45,0,'Formeel|Ceremonieel|Bescheiden']
 ].map(([name,cat,color,material,fit,warmth,form,price,rain,tags], id) => ({
-  id:'c'+id,name,cat,color,material,fit,warmth,form,price,rain:Boolean(rain),styles:tags.split('|')
+  id:'c'+id,name,cat,color,material,fit,warmth,form,price,rain:Boolean(rain),styles:tags.split('|'),
+  collection:womenswear.has(id)?'women':menswear.has(id)?'men':'all'
 }));
 export const sample = [
   ['Wit T-shirt','top','wit','Katoen','Recht',0,1],
