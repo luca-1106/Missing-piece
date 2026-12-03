@@ -1,4 +1,4 @@
-import {catalog, climates, occasions, seasons} from './catalog.js';
+import {catalog, occasions, seasons} from './catalog.js';
 
 const neutral = new Set(['zwart','navy','grijs','ecru','wit','beige','bruin']);
 const light = new Set(['wit','ecru','beige','geel','roze']);
@@ -66,32 +66,21 @@ function styleAffinity(i, styles) {
     'Minimalistisch':neutral.has(i.color) && i.fit !== 'Ruim',
     'Casual':i.form <= 2, 'Smart casual':fitRange(i.form,1,3), 'Zakelijk':i.form >= 3,
     'Streetwear':i.fit === 'Ruim' || i.material === 'Denim', 'Sportief':i.form <= 1 || i.material === 'Synthetisch',
-    'Outdoor':i.rain || i.form <= 1, 'Vintage':['Denim','Wol','Suède'].includes(i.material),
+    'Outdoor':i.form <= 1, 'Vintage':['Denim','Wol','Suède'].includes(i.material),
     'Expressief':!neutral.has(i.color), 'Formeel':i.form >= 3, 'Bescheiden':i.fit === 'Ruim',
     'Ceremonieel':i.form >= 3
   };
   return styles.some(style => traits[style]) ? .8 : .25;
 }
 
-function weatherMatches(items, season, prefs) {
-  const layer = items.find(i=>i.cat==='layer');
-  const shoes = items.find(i=>i.cat==='shoes');
-  const dress = items.find(i=>i.cat==='dress');
-  const baseHeat = items.reduce((sum,i) => sum + (i.cat === 'accessory' ? Math.min(i.warmth,1) : i.warmth), dress ? 1 : 0);
-  const heat = baseHeat + (layer ? 1 : 0);
-  const indoors = prefs.setting === 'Vooral binnen';
-  const outdoors = prefs.setting === 'Vooral buiten';
-  const wet = prefs.climate.includes('regenachtig');
-  const climate = climates[prefs.climate] ?? 0;
-  let [min,max] = warmth[season];
-  min = Math.max(0, min+climate-(indoors ? 2 : 0));
-  max = Math.max(min+1, max+climate+(outdoors ? 1 : 0));
-  if (!fitRange(heat,min,max)) return false;
-  if (!indoors && heat >= 5 && (season === 'Winter' || climate > 0) && !layer) return false;
-  if (season === 'Winter' && !indoors && shoes.warmth === 0 && climate >= 0) return false;
-  if (outdoors && wet && (!shoes.rain || !layer?.rain)) return false;
-  if (!indoors && wet && [layer,shoes].some(i => i?.material === 'Suède')) return false;
-  return true;
+function seasonMatches(items, season) {
+  const layer=items.find(item=>item.cat==='layer');
+  const shoes=items.find(item=>item.cat==='shoes');
+  const baseHeat=items.reduce((sum,item)=>sum+(item.cat==='accessory'?Math.min(item.warmth,1):item.warmth),0);
+  const heat=baseHeat+Number(Boolean(layer))+Number(items.some(item=>item.cat==='dress'));
+  if(!fitRange(heat,...warmth[season]))return false;
+  if(season==='Zomer'&&layer?.warmth===2)return false;
+  return season!=='Winter'||(Boolean(layer)&&shoes.warmth>0);
 }
 
 function lookKey(items) {
@@ -106,7 +95,7 @@ function wardrobeGroups(items) {
   const groups = {top:[],bottom:[],dress:[],shoes:[],layer:[],accessory:[]};
   const seen = new Set();
   for (const item of items) {
-    const key = [signature(item),item.material,item.warmth,item.form,item.rain,item.styles?.join()].join('|');
+    const key = [signature(item),item.material,item.warmth,item.form,item.styles?.join()].join('|');
     if (!seen.has(key)) {
       groups[item.cat].push(item);
       seen.add(key);
@@ -129,7 +118,7 @@ function buildLooks(items, prefs, targetSeasons, candidate) {
     const pieces = [...base,shoes,layer,extra].filter(Boolean);
     const key = lookKey(pieces);
     if (candidate?.cat === 'accessory' && key === lookKey(pieces.filter(i => i !== candidate))) continue;
-    const compatible = targetSeasons.filter(season=>weatherMatches(pieces,season,prefs));
+    const compatible = targetSeasons.filter(season=>seasonMatches(pieces,season));
     if (!compatible.length) continue;
     const quality = outfitQuality(pieces,prefs);
     if (!quality) continue;
@@ -202,7 +191,7 @@ export function recommendations(items, prefs, feedback = {}, trendSignals = [], 
     && !feedback[candidate.id] && candidate.price <= budget
     && !prefs.exclusions.includes(candidate.material)
     && !items.some(owned=> signature(owned) === signature(candidate) && owned.material === candidate.material
-      && owned.warmth === candidate.warmth && owned.rain === candidate.rain));
+      && owned.warmth === candidate.warmth));
   const baseline = buildLooks(items,prefs,target);
   const baselineCount = countLooks([...baseline.values()]);
   const rows = [];
@@ -241,9 +230,7 @@ export function recommendations(items, prefs, feedback = {}, trendSignals = [], 
       if(current.looks.length&&(!winner||better(current,winner)))winner=current;
     }
   }
-  const requiresRain=prefs.setting==='Vooral buiten'&&prefs.climate.includes('regenachtig');
-  const missingRain=requiresRain?['layer','shoes'].filter(category=>!items.some(item=>item.cat===category&&item.rain)):[];
-  return {rows,baseline:baselineCount,...(!rows.length&&missingRain.length?{missingRain}:{})};
+  return {rows,baseline:baselineCount};
 }
 
 function better(a,b){

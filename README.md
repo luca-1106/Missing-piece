@@ -9,7 +9,7 @@ Start `python3 -m http.server 4173 --directory dist` en open http://localhost:41
 ## Advieslogica
 
 1. De gebruiker voegt een complete basis toe. Dat kan een bovenstuk, broek of rok en schoenen zijn, of een jurk, jumpsuit of set met schoenen. Foto's helpen bij het herkennen van items in het overzicht. Het advies gebruikt de kledingkenmerken die de gebruiker invoert.
-2. De motor respecteert de gekozen kledingcollectie, het maximumbudget en uitgesloten materialen bij kandidaat-aankopen. De richtprijzen zijn catalogusschattingen. De geselecteerde seizoenen, het klimaat, binnen- of buitengebruik en de gelegenheden bepalen of een volledige outfit meetelt.
+2. De motor respecteert de gekozen kledingcollectie, het maximumbudget en uitgesloten materialen bij kandidaat-aankopen. De richtprijzen zijn catalogusschattingen. Het gekozen seizoen bepaalt de gewenste warmte en lagen. De gelegenheid bepaalt de passende formaliteit.
 3. De stijloordelen zijn terug te voeren op kleur, silhouet, materiaal, formaliteit en opgegeven stijlvoorkeur. Eerst wordt vastgesteld welke outfits de gebruiker al kan maken. Een nieuwe look weegt zwaarder dan een kleine verbetering en een subtiele toevoeging door een accessoire krijgt minder gewicht.
 4. De lijst wordt één plek tegelijk berekend. Na elke keuze telt het aanbevolen item mee voor de volgende posities. De voorbeelden op de kaart gebruiken alleen de echte garderobe en het kandidaat-item. De kaart vermeldt beide maatstaven.
 5. Bij afwijzing verdwijnt het item. De reden verlaagt ook de kans op vergelijkbare suggesties. Afwijzingen blijven voor de garderobe actief totdat de gebruiker ze terugdraait. De voorbeeldgarderobe bewaart haar eigen voorkeuren en feedback.
@@ -36,4 +36,4 @@ Stel OpenAI in met een Sites-secret genaamd `OPENAI_API_KEY` of via het afgesche
 
 Het Vercel-project bewaart alle sleutels aan de serverkant. Gebruik het installatieformulier van ChatGPT Sites alleen als je die afzonderlijke hosting gebruikt. GitHub Pages kan alleen het statische deel weergeven.
 
-De berekening van de ranglijst draait in een webworker. De formele dresscode geldt ook voor bovenlagen. Bij buitengebruik in regen legt een lege uitkomst uit welke bescherming ontbreekt. `npm test` test de seizoenslogica, accountisolatie, Google OAuth, opslagconflicten, AI-instructies en fotocaching met lokale testproviders.
+De berekening van de ranglijst draait in een webworker. De formele dresscode geldt ook voor bovenlagen. `npm test` test de seizoenslogica, accountisolatie, Google OAuth, opslagconflicten, AI-instructies en fotocaching met lokale testproviders.

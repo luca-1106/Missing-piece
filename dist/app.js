@@ -1,13 +1,16 @@
-import {blank,catalog,categories,climates,collections,colors,fits,materials,occasions,sample,seasons,styles,weights} from './catalog.js';
+import {blank,catalog,categories,collections,colors,fits,materials,occasions,sample,seasons,styles,weights} from './catalog.js';
 import {garmentReadiness} from './engine.js';
 import {exactOffers} from './shop.js';
 
 const storageKey = 'missing-piece.v1';
 const fresh = () => ({items:[],prefs:structuredClone(blank),rejected:{}});
+function readWardrobe(saved) {
+  return {...saved,prefs:Object.fromEntries(Object.keys(blank).map(key=>[key,saved.prefs?.[key]??blank[key]]))};
+}
 const restore = () => {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey));
-    return saved?.own && saved?.demo ? saved : {own:fresh(),demo:{...fresh(),items:structuredClone(sample)},mode:'own'};
+    return saved?.own && saved?.demo ? {...saved,own:readWardrobe(saved.own),demo:readWardrobe(saved.demo)} : {own:fresh(),demo:{...fresh(),items:structuredClone(sample)},mode:'own'};
   } catch {
     return {own:fresh(),demo:{...fresh(),items:structuredClone(sample)},mode:'own'};
   }
@@ -106,7 +109,7 @@ async function loadAccount() {
       account.tag=tag;
       account.hasRemote=Boolean(snapshot);
       account.state='signed';
-      data.own=snapshot?{...snapshot,prefs:{...blank,...snapshot.prefs}}:fresh();
+      data.own=snapshot?readWardrobe(snapshot):fresh();
       account.conflict=false;
       account.pending=null;
     }
@@ -225,12 +228,10 @@ function preferences() {
     <fieldset><legend>Voor welk seizoen zoek je iets?</legend><div class="choices">${chips('seasons',[...seasons,'Hele jaar'],p.seasons)}</div></fieldset>
     <fieldset><legend>Waar wil je het dragen?</legend><div class="choices">${chips('occasions',Object.keys(occasions),p.occasions)}</div></fieldset>
     <fieldset><legend>Welke stijlen passen bij je? <small>Optioneel</small></legend><div class="choices">${chips('styles',styles,p.styles)}</div></fieldset>
-    <details class="prefs-extra"${p.budget||p.exclusions.length||p.climate!=='Gematigd'||p.setting!=='Binnen en buiten'?' open':''}>
-      <summary>Budget, klimaat en materialen</summary>
+    <details class="prefs-extra"${p.budget||p.exclusions.length?' open':''}>
+      <summary>Budget en materialen</summary>
       <div class="fields">
         <label>Maximumbudget per item (€)<input type="number" inputmode="numeric" name="budget" min="0" max="100000" step="1" value="${escape(p.budget)}" placeholder="Geen maximum"></label>
-        <label>Verwacht klimaat<select name="climate">${options(Object.keys(climates),p.climate)}</select></label>
-        <label>Vooral binnen of buiten?<select name="setting">${options(['Binnen en buiten','Vooral binnen','Vooral buiten'],p.setting)}</select></label>
       </div>
       <fieldset><legend>Materialen overslaan</legend><div class="choices">${chips('exclusions',materials,p.exclusions)}</div></fieldset>
     </details>
@@ -399,11 +400,10 @@ function results() {
   if (garmentReadiness(items).length) return `<section class="panel">${demoBar()}<div class="panel-heading"><h2 tabindex="-1">Je aankoopadvies</h2></div><div class="empty"><h3>Voeg eerst een volledige outfit toe</h3><p>Je mist nog ${list(garmentReadiness(items))}.</p><div class="actions">${button('Naar mijn garderobe','wardrobe','primary')}${button('Probeer een voorbeeld','demo','text-button')}</div></div></section>`;
   const readyAdvice=state().advice?.fingerprint===currentFingerprint(state())?state().advice:null;
   const calculation=rankWardrobe(state(),readyAdvice?.items??[]);
-  const {rows=[],baseline=0,missingRain=[]}=calculation.result??{};
-  const rainTip=missingRain.length?`Voor dit weer heeft een outfit ${list(missingRain.map(category=>category==='layer'?'een waterbestendige jas':'waterbestendige schoenen'))} nodig. Voeg toe wat je al hebt of pas het weerfilter aan.`:'';
+  const {rows=[],baseline=0}=calculation.result??{};
   if(rows.length)queueMicrotask(()=>queuePhotos(rows));
   const scope = [
-    collections[prefs.collection??'all'], list(prefs.seasons), prefs.climate, prefs.setting, list(prefs.occasions),
+    collections[prefs.collection??'all'], list(prefs.seasons), list(prefs.occasions),
     ...(prefs.styles.length ? [list(prefs.styles)] : []),
     ...(prefs.budget !== '' ? ['Maximaal '+eur(prefs.budget)+' per item'] : []),
     ...(prefs.exclusions.length ? ['Zonder '+list(prefs.exclusions)] : [])
@@ -415,7 +415,7 @@ function results() {
   ${adviceError?`<p class="form-error" role="alert">${escape(adviceError)}</p>`:''}
   ${advising?`<div class="callout" role="status">De AI bekijkt je kleding, voorkeuren en feedback. Daarna worden de foto's gemaakt. Dit kan even duren.</div>`:''}
   ${rows.length?`<ol class="results-list">${rows.map(recordHTML).join('')}</ol>`:advising||(readyAdvice&&calculation.status!=='done')?'':`<div class="empty"><h3>${readyAdvice?'Geen passende toevoeging gevonden':'Jouw AI-advies'}</h3>
-    <p>${readyAdvice?escape(rainTip||'Voeg meer kleding toe of pas je voorkeuren aan.'):aiAvailable?'De AI stelt nieuwe kledingstukken voor die werken met jouw garderobe.':aiAvailable===null?'De AI-koppeling wordt gecontroleerd.':'De AI-koppeling moet beschikbaar zijn om nieuwe aanbevelingen te maken.'}</p>
+    <p>${readyAdvice?'Voeg meer kleding toe of pas je voorkeuren aan.':aiAvailable?'De AI stelt nieuwe kledingstukken voor die werken met jouw garderobe.':aiAvailable===null?'De AI-koppeling wordt gecontroleerd.':'De AI-koppeling moet beschikbaar zijn om nieuwe aanbevelingen te maken.'}</p>
     <div class="actions">${aiAvailable?button('Maak AI-advies','generate','primary'):setupAllowed?button('OpenAI instellen','ai-setup','primary'):''}${button('Naar mijn garderobe','wardrobe','text-button')}</div></div>`}
   </section>`;
 }
@@ -456,7 +456,6 @@ function itemDialog(item) {
       <label>Hoe netjes is het?<select name="form">${optionHTML(levels,item?.form??1)}</select></label>
       <label>Foto (optioneel)<input type="file" name="photo" accept="image/*"></label>
     </div>
-    <label class="reason"><input type="checkbox" name="rain"${item?.rain?' checked':''}> Waterbestendig</label>
     ${item?.photo?'<label class="reason"><input type="checkbox" name="removePhoto">Huidige foto verwijderen</label>':''}
     </details>
     <div class="actions"><button class="button primary" type="submit">${item?'Wijzigingen opslaan':'Voeg toe aan mijn garderobe'}</button>
@@ -524,7 +523,7 @@ function historyDialog() {
 function explain() {
   showDialog('Hoe wordt je advies gemaakt?',`<div class="dialog-body">
     <p><strong>1. We beginnen bij je eigen outfits.</strong> Kleur, silhouet, materiaal en formaliteit bepalen samen welke combinaties bij je stijl en gelegenheid passen.</p>
-    <p><strong>2. We houden rekening met je keuzes.</strong> De gekozen kledingcollectie bepaalt welke nieuwe items in aanmerking komen. Een look telt alleen mee als hij draagbaar is in een gekozen seizoen. Budget en uitgesloten materialen begrenzen de aankopen. Zonder eigen klimaatkeuze rekenen we met een gematigd klimaat.</p>
+    <p><strong>2. We houden rekening met je keuzes.</strong> De gekozen kledingcollectie bepaalt welke nieuwe items in aanmerking komen. Een look telt alleen mee als hij draagbaar is in een gekozen seizoen. Budget en uitgesloten materialen begrenzen de aankopen.</p>
     <p><strong>3. We rangschikken op extra outfits.</strong> We proberen ieder kandidaat-item met je eigen kleding. Nieuwe looks tellen zwaarder mee dan kleine verbeteringen. Vanaf plek 2 rekenen we ook met eerdere aanbevelingen, zodat hetzelfde voordeel minder vaak wordt beloond.</p>
     <p><strong>4. Je feedback werkt meteen door.</strong> Een afwijzing verbergt het item. Je reden kan vergelijkbare items lager zetten. Je kunt je keuze altijd terugdraaien.</p>
   </div>`);
@@ -670,7 +669,7 @@ document.addEventListener('submit',async event=>{
       return;
     }
     state().prefs={collection:f.get('collection')??'all',seasons:f.getAll('seasons'),occasions:f.getAll('occasions'),styles:f.getAll('styles'),exclusions:f.getAll('exclusions'),
-      climate:f.get('climate'),setting:f.get('setting'),budget:f.get('budget')};
+      budget:f.get('budget')};
     save();navigate('advies');void requestAdvice();
   }
   if(form.id==='feedback') updateRejections(form.dataset.id,reasons[Number(f.get('reason'))]);
@@ -688,7 +687,7 @@ document.addEventListener('submit',async event=>{
       if(file?.size) photo=await readPhoto(file);
       if (!form.isConnected || !dialog.open) return;
       const item={id:prior?.id??crypto.randomUUID(),name,cat:f.get('cat'),color:f.get('color'),material:f.get('material'),fit:f.get('fit'),
-        warmth:Number(f.get('warmth')),form:Number(f.get('form')),rain:f.has('rain'),photo,styles:[]};
+        warmth:Number(f.get('warmth')),form:Number(f.get('form')),photo,styles:[]};
       current.items=prior?current.items.map(entry=>entry.id===prior.id?item:entry):[...current.items,item];
       dialog.close();
       if(save())notify(prior?'Kledingstuk bijgewerkt.':'Toegevoegd aan je garderobe.');

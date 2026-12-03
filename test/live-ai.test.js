@@ -26,11 +26,11 @@ const request=(path,body,user='owner')=>new Request(origin+path,{
 const candidate={name:'Zachtgrijs wollen kraagjack',kind:'kort kraagjack',shade:'zacht antraciet',
   cat:'layer',color:'grijs',material:'Wol',fit:'Recht',collection:'all',construction:'kort geweven wol',
   detail:'drie matte knopen en rechte steekzakken',rationale:'Past bij de grijze pantalon.',price:75,
-  warmth:1,form:2,rain:false,styles:['Minimalistisch']};
+  warmth:1,form:2,styles:['Minimalistisch']};
 const confirmed={name:'Beige wollen kraagjack',kind:'kort kraagjack',shade:'zandkleurig beige',
   cat:'layer',color:'beige',material:'Wol',fit:'Recht',collection:'all',construction:'kort geweven wol',
   detail:'drie matte knopen en rechte steekzakken',rationale:'Past bij de grijze pantalon.',price:75,
-  warmth:1,form:2,rain:false,styles:['Minimalistisch']};
+  warmth:1,form:2,styles:['Minimalistisch']};
 test('AI uses the handbook, applies hard criteria and caches a checked photo across requests', async t=>{
   const env={BUCKET:bucket(),OPENAI_API_KEY:'fake'};
   let prompts=0,photos=0,checks=0;
@@ -51,13 +51,17 @@ test('AI uses the handbook, applies hard criteria and caches a checked photo acr
     assert.match(payload.input[0].content,/Handboek voor outfitbeoordeling/);
     const input=JSON.parse(payload.input[1].content);
     assert.deepEqual(input.prefs.seasons,['Herfst']);
+    assert.equal('climate' in input.prefs,false);
+    assert.equal('setting' in input.prefs,false);
+    assert.equal('rain' in input.items[0],false);
+    assert.doesNotMatch(payload.input[0].content,/klimaat|regen/i);
     assert.equal(input.items[0].photo,undefined);
     assert.deepEqual(input.rejected.map(entry=>entry.reason),['Te netjes']);
     return output({items:[confirmed,candidate,{...confirmed,name:'Nieuwe naam'},
       {...candidate,collection:'women'},{...candidate,material:'Leer'},{...candidate,price:200}]});
   });
-  const result=await worker.fetch(request('/api/advice',{items:sample,
-    prefs:{...blank,collection:'men',seasons:['Herfst'],budget:'100',exclusions:['Leer']},
+  const result=await worker.fetch(request('/api/advice',{items:sample.map(item=>({...item,rain:true})),
+    prefs:{...blank,collection:'men',seasons:['Herfst'],budget:'100',exclusions:['Leer'],climate:'Koud en regenachtig',setting:'Vooral buiten'},
     rejected:[{item:sample[0],reason:'Te netjes'}]}),env);
   assert.equal(result.status,200);
   const items=(await result.json()).items;

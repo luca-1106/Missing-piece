@@ -12,8 +12,8 @@ test('incomplete closets have no advice, while a dress plus shoes is a valid sta
   assert.deepEqual(garmentReadiness([catalog.find(i=>i.cat==='dress'),sample.find(i=>i.cat==='shoes')]),[]);
 });
 test('season changes the advice, and every example combines the purchase with owned items', () => {
-  const summer = assess({seasons:['Zomer'],climate:'Heet en vochtig'});
-  const winter = assess({seasons:['Winter'],climate:'Koud en droog'});
+  const summer = assess({seasons:['Zomer']});
+  const winter = assess({seasons:['Winter']});
   assert.ok(summer.rows.length && winter.rows.length);
   assert.notEqual(summer.rows[0].item.id,winter.rows[0].item.id);
   for (const [result,season] of [[summer,'Zomer'],[winter,'Winter']]) {
@@ -56,17 +56,12 @@ test('reasoned feedback removes the piece, learns a contextual preference and ca
     return !same || (same.effect > 0 && same.rank >= before.rank);
   }));
 });
-test('multi-season totals deduplicate appearances and weather constraints still apply', () => {
+test('multi-season totals deduplicate appearances', () => {
   const result = assess({seasons:['Lente','Herfst']});
   assert.ok(result.rows.length);
   for (const row of result.rows) {
     assert.ok(row.covered.every(season=>['Lente','Herfst'].includes(season)));
     assert.equal(row.addedNew,new Set(row.fresh.map(look=>look.key)).size);
-  }
-  const wet = assess({seasons:['Herfst'],setting:'Vooral buiten',climate:'Zacht en regenachtig',occasions:['Buiten']});
-  for (const row of wet.rows) for (const look of row.examples) {
-    assert.ok(look.pieces.find(item=>item.cat==='shoes').rain);
-    assert.ok(look.pieces.find(item=>item.cat==='layer').rain);
   }
 });
 
@@ -80,12 +75,22 @@ test('formal recommendations apply the dress code to the outer layer',()=>{
   }
 });
 
-test('outdoor rain feedback distinguishes missing protection from an empty catalog',()=>{
-  const prefs={seasons:['Herfst'],setting:'Vooral buiten',climate:'Zacht en regenachtig',occasions:['Buiten']};
-  const empty=assess(prefs);
-  assert.deepEqual(empty.missingRain,['layer','shoes']);
-  assert.equal(empty.rows.length,0);
-  const withJacket=assess(prefs,{},[...sample,catalog[28]]);
-  assert.ok(withJacket.rows.some(row=>row.item.cat==='shoes'&&row.item.rain));
-  assert.equal(withJacket.missingRain,undefined);
+test('saved climate, setting and waterproof flags have no effect on seasonal advice',()=>{
+  const prefs={seasons:['Herfst'],occasions:['Buiten']};
+  const current=assess(prefs);
+  const old=assess({...prefs,setting:'Vooral buiten',climate:'Koud en regenachtig'},{},
+    sample.map(item=>({...item,rain:false})));
+  assert.ok(current.rows.length);
+  assert.equal(current.baseline,old.baseline);
+  assert.deepEqual(current.rows.map(row=>[row.item.id,row.score]),old.rows.map(row=>[row.item.id,row.score]));
+});
+
+test('summer excludes warm outerwear even if paired with light pieces',()=>{
+  const wardrobe=[
+    {id:'dress',name:'Lichte jurk',cat:'dress',color:'wit',material:'Linnen',fit:'Recht',warmth:0,form:1},
+    {id:'shoes',name:'Sandalen',cat:'shoes',color:'bruin',material:'Leer',fit:'Recht',warmth:0,form:1}
+  ];
+  const summer=recommendations(wardrobe,settings({seasons:['Zomer']}),{},[],[catalog[30]]);
+  assert.ok(summer.baseline);
+  assert.equal(summer.rows.length,0);
 });
