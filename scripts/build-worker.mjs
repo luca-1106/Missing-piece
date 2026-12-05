@@ -23,10 +23,11 @@ for(const file of files.sort()){
   const binary=type.startsWith('image/');
   assets.push(['/'+relative(dist,file).split(sep).join('/'),[type,data.toString(binary?'base64':'utf8'),binary?'base64':'text']]);
 }
-const localImports=/^import [^\n]+ from ['"][.][/](?:advice|http)[.]js['"];\r?\n/gm;
+const localImports=/^import [^\n]+ from ['"](?:[.]\/(?:advice|http)|[.][.]\/dist\/garment-scope)[.]js['"];\r?\n/gm;
 const worker=(await readFile(join(root,'worker/index.js'),'utf8')).replace(localImports,'').replace('export default {','const runtime={');
 const advice=(await readFile(join(root,'worker/advice.js'),'utf8')).replace(localImports,'');
+const scope=await readFile(join(dist,'garment-scope.js'),'utf8');
 const http=await readFile(join(root,'worker/http.js'),'utf8');
 const handbook=await readFile(join(root,'outfit-handboek.md'),'utf8');
 await mkdir(join(dist,'server'),{recursive:true});
-await writeFile(join(dist,'server/index.js'), 'const ASSETS=new Map('+JSON.stringify(assets)+');\nconst HANDBOOK='+JSON.stringify(handbook)+';\n'+http+'\n'+worker+'\n'+advice+'\nexport default {fetch(request,env){return runtime.fetch(request,Object.assign(Object.create(env),{ASSETS,HANDBOOK}));}};\n');
+await writeFile(join(dist,'server/index.js'), 'const ASSETS=new Map('+JSON.stringify(assets)+');\nconst HANDBOOK='+JSON.stringify(handbook)+';\n'+http+'\n'+scope+'\n'+worker+'\n'+advice+'\nexport default {fetch(request,env){return runtime.fetch(request,Object.assign(Object.create(env),{ASSETS,HANDBOOK}));}};\n');

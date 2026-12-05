@@ -98,6 +98,7 @@ test('summer excludes warm outerwear even if paired with light pieces',()=>{
 test('private clothing types and legacy shoe width do not influence visible outfits',()=>{
   const wardrobe=sample.map(item=>item.cat==='shoes'?{...item,fit:'Ruim',cut:'Breed'}:item);
   wardrobe.push({...sample[0],id:'underwear',wardrobeOnly:true});
+  wardrobe.push({...sample[0],id:'sports',groupId:'active',cat:'dress',kind:'Fietsoutfit'});
   const old=assess({}, {}, wardrobe);
   const current=assess();
   assert.equal(current.baseline,old.baseline);

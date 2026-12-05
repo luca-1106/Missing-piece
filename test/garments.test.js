@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {groupsFor,typesFor,fitsFor,garmentFromChoices} from '../dist/garments.js';
+import {groupsFor,typesFor,fitsFor,garmentFromChoices,newGarmentType,rememberGarmentChoices,findGarmentChoice} from '../dist/garments.js';
 
 test('garment options are selected for the wardrobe before showing categories',()=>{
   assert.deepEqual(groupsFor('all'),[]);
@@ -27,7 +27,7 @@ test('a coat and trousers have model-specific cuts and shoes have no fit questio
   assert.equal(garmentFromChoices({...material,groupId:'shoes',type:'Loafers',cut:'Tapered'},'men'),null);
 });
 test('fit is optional and a custom model is supported with a usable default name',()=>{
-  const draft={fabric:'Weet ik niet',shade:'Ecru',groupId:'accessory',type:'Ander model',customType:' Haarband '};
+  const draft={fabric:'Weet ik niet',shade:'Ecru',groupId:'accessory',type:newGarmentType,customType:' Haarband '};
   const item=garmentFromChoices(draft,'women');
   assert.equal(item.suggestedName,'Haarband · Ecru');
   assert.equal(item.fit,'Recht');
@@ -43,5 +43,61 @@ test('visual cut is offered only for models that can have different silhouettes'
   assert.ok(!fitsFor(find('trousers'),'Chino').some(([label])=>label==='Flared'));
   assert.deepEqual(fitsFor(find('skirt'),'Kokerrok'),[]);
   assert.ok(fitsFor(find('skirt'),'Midi-rok').some(([label])=>label==='A-lijn'));
-  for(const id of ['active','swim','sleep','underwear','other'])assert.ok(find(id));
+  for(const id of ['sleep','underwear','other'])assert.ok(find(id));
+});
+
+
+test('a personal category requires a model and remembers both choices with all visual fits',()=>{
+  const customGroup={id:'custom-dance',label:'Dansoutfits voor een feest',cat:'dress'};
+  const draft={customGroup,groupId:customGroup.id,type:newGarmentType,
+    customType:'  Franjejurk ',fabric:'Zijde',shade:'Bordeaux',cut:'A-lijn'};
+  const pending={groups:[customGroup]};
+  assert.equal(garmentFromChoices(draft,'women'),null);
+  assert.equal(garmentFromChoices({...draft,customType:''},'women',pending),null);
+  const item=garmentFromChoices(draft,'women',pending);
+  assert.equal(item.suggestedName,'Franjejurk · Bordeaux · Zijde · A-lijn');
+  assert.equal(item.cat,'dress');
+  const saved=JSON.parse(JSON.stringify(rememberGarmentChoices(undefined,draft,item)));
+  assert.deepEqual(rememberGarmentChoices(saved,draft,item),saved);
+  const group=groupsFor('women',saved).find(entry=>entry.id===customGroup.id);
+  for(const standard of groupsFor('women')){
+    for(const [type] of typesFor(standard,'women')){
+      for(const [label] of fitsFor(standard,type)){
+        assert.ok(fitsFor(group,'Franjejurk').some(([fit])=>fit===label),label);
+      }
+    }
+  }
+  assert.deepEqual(findGarmentChoice(typesFor(group,'women',saved),'franjejurk'),['Franjejurk',1,1]);
+  assert.deepEqual(garmentFromChoices({...draft,type:'Franjejurk',customType:''},'women',saved),item);
+});
+
+test('a personal model inherits its category fits and is only shown in that category',()=>{
+  const draft={type:newGarmentType,customType:'Zomers model',fabric:'Canvas',shade:'Ecru'};
+  const shoe=garmentFromChoices({...draft,groupId:'shoes'},'men');
+  assert.ok(shoe);
+  const saved=rememberGarmentChoices(undefined,draft,shoe);
+  const groups=groupsFor('men',saved);
+  const shoes=groups.find(group=>group.id==='shoes');
+  const trousers=groups.find(group=>group.id==='trousers');
+  assert.deepEqual(fitsFor(shoes,'Zomers model'),[]);
+  assert.ok(findGarmentChoice(typesFor(shoes,'men',saved),'Zomers model'));
+  assert.equal(findGarmentChoice(typesFor(trousers,'men',saved),'Zomers model'),undefined);
+  assert.ok(garmentFromChoices({...draft,groupId:'trousers',cut:'Wide leg'},'men'));
+  assert.equal(garmentFromChoices({...draft,groupId:'shoes',cut:'Wide leg'},'men'),null);
+});
+
+test('daily outfits retain casual models and omit sportswear, swimwear and costumes',()=>{
+  const groups=groupsFor('women');
+  assert.ok(!groups.some(group=>['active','swim'].includes(group.id)));
+  for(const [id,present,excluded] of [
+    ['shoes','Sneakers','Hardloopschoenen'],
+    ['trousers','Joggingbroek','Fietsbroek'],
+    ['tee','Rugbyshirt','Sportshirt'],
+    ['other','Uniform','Kostuum']
+  ]){
+    const choices=typesFor(groups.find(group=>group.id===id),'women');
+    assert.ok(findGarmentChoice(choices,present));
+    assert.equal(findGarmentChoice(choices,excluded),undefined);
+  }
+  assert.equal(garmentFromChoices({groupId:'other',type:newGarmentType,customType:' Verkleedkostuum ',fabric:'Katoen',shade:'Zwart'},'women'),null);
 });

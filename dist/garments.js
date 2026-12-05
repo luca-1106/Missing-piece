@@ -1,3 +1,5 @@
+import {isEverydayGarment} from './garment-scope.js';
+
 const tops=[['Slim fit','Aansluitend'],['Regular fit','Recht'],['Relaxed fit','Ruim'],['Oversized','Ruim']];
 const bottoms=[['Skinny','Aansluitend'],['Slim fit','Aansluitend'],['Straight leg','Recht'],['Tapered','Recht'],['Wide leg','Ruim'],['Relaxed fit','Ruim'],['Flared','Recht']];
 const dresses=[['Aansluitend','Aansluitend'],['Recht','Recht'],['A-lijn','Recht'],['Losvallend','Ruim']];
@@ -71,14 +73,45 @@ export const colorChoices=[
   ['Oranje','oranje'],['Geel','geel'],['Paars','paars']
 ];
 
-export function groupsFor(collection){
+const visualCuts=[...new Map(Object.values(fitProfiles).flat().map(option=>[option[0],option])).values()];
+export const newGarmentGroup='__new_group';
+export const newGarmentType='__new_type';
+export const customLabel=value=>String(value??'').trim().replace(/\s+/g,' ').slice(0,40);
+const sameLabel=(a,b)=>a.localeCompare(b,'nl',{sensitivity:'base'})===0;
+const libraryList=(library,key)=>Array.isArray(library?.[key])?library[key]:[];
+const outfitCategories=new Set(['top','bottom','dress','shoes','layer','accessory']);
+
+export function groupsFor(collection,library={}){
   if(!['men','women'].includes(collection))return [];
-  return garmentGroups.filter(group=>!group.audience||group.audience===collection);
+  const personal=libraryList(library,'groups').filter(group=>typeof group?.id==='string'&&group.id.startsWith('custom-')
+    &&typeof group.label==='string'&&Boolean(group.label.trim())&&outfitCategories.has(group.cat));
+  return [...garmentGroups.filter(group=>isEverydayGarment({groupId:group.id})&&(!group.audience||group.audience===collection)),
+    ...personal.map(group=>({...group,fits:visualCuts,types:[]}))];
 }
-export function typesFor(group,collection){
-  if(!groupsFor(collection).includes(group))return [];
-  return [...group.types.filter(type=>!type[3]||type[3]===collection),['Ander model',1,group.cat==='accessory'?2:1]];
+export function typesFor(group,collection,library={}){
+  if(!group||!isEverydayGarment({groupId:group.id})||!['men','women'].includes(collection)||(group.audience&&group.audience!==collection))return [];
+  const stored=libraryList(library,'models').filter(entry=>entry?.groupId===group.id&&typeof entry.label==='string'&&entry.label.trim());
+  const types=group.types.filter(([kind,,,audience])=>isEverydayGarment({kind})&&(!audience||audience===collection));
+  for(const entry of stored){
+    if(entry.label!==newGarmentType&&isEverydayGarment({kind:entry.label})&&!types.some(([label])=>sameLabel(label,entry.label)))types.push([entry.label,1,group.cat==='accessory'?2:1]);
+  }
+  return [...types,[newGarmentType,1,group.cat==='accessory'?2:1]];
 }
+export function findGarmentChoice(choices,label,labelOf=value=>value[0]){
+  return choices.find(value=>sameLabel(labelOf(value),label));
+}
+export function rememberGarmentChoices(library={},draft,item){
+  const groups=[...libraryList(library,'groups')];
+  const models=[...libraryList(library,'models')];
+  if(draft.customGroup?.id===item.groupId&&!groups.some(group=>group.id===item.groupId)){
+    groups.push(draft.customGroup);
+  }
+  if(draft.type===newGarmentType&&!models.some(model=>model.groupId===item.groupId&&sameLabel(model.label,item.kind))){
+    models.push({groupId:item.groupId,label:item.kind});
+  }
+  return {groups,models};
+}
+
 export function fitsFor(group,type){
   if(!group||!type)return [];
   const profile=group.types.find(entry=>entry[0]===type)?.[4];
@@ -88,23 +121,21 @@ const modelFits={
   Legging:'Aansluitend',Fietsbroek:'Aansluitend',Bodysuit:'Aansluitend',Kokerjurk:'Aansluitend',Kokerrok:'Aansluitend',
   Culotte:'Ruim',Palazzobroek:'Ruim',Cape:'Ruim'
 };
-export const defaultFitFor=type=>modelFits[type]??'Recht';
-const cap=value=>String(value??'').trim().slice(0,40);
+export const defaultFitFor=type=>Object.hasOwn(modelFits,type)?modelFits[type]:'Recht';
 
-export function garmentFromChoices(draft,collection){
-  const group=groupsFor(collection).find(entry=>entry.id===draft.groupId);
-  const type=typesFor(group,collection).find(entry=>entry[0]===draft.type);
+export function garmentFromChoices(draft,collection,library={}){
+  const group=groupsFor(collection,library).find(entry=>entry.id===draft.groupId);
+  const type=typesFor(group,collection,library).find(entry=>entry[0]===draft.type);
   const fabric=fabricChoices.find(entry=>entry[0]===draft.fabric);
   const color=colorChoices.find(entry=>entry[0]===draft.shade);
   if(!type||!fabric||!color)return null;
   const cut=fitsFor(group,draft.type).find(entry=>entry[0]===draft.cut);
   if(draft.cut&&!cut)return null;
-  const kind=type[0]==='Ander model'?cap(draft.customType):type[0];
-  if(!kind)return null;
+  const kind=type[0]===newGarmentType?customLabel(draft.customType):type[0];
+  if(!kind||kind===newGarmentType||!isEverydayGarment({kind}))return null;
   const nameParts=[kind,color[0],...(['Weet ik niet','Anders'].includes(fabric[0])?[]:[fabric[0]]),...(cut?[cut[0]]:[])];
   const suggestedName=nameParts.reduce((name,part)=>name.length+part.length+3<=80?(name?name+' · ':'')+part:name,'');
-  const typeCategory=type[0]==='Rashguard'?'top':type[0]==='Zwembroek'?'bottom':group.cat;
   const warmth=type[1]===1&&['Linnen','Zijde'].includes(fabric[1])&&['top','bottom','dress'].includes(group.cat)?0:type[1];
-  return {suggestedName,cat:typeCategory,wardrobeOnly:group.wardrobeOnly===true,groupId:group.id,kind,fabric:fabric[0],shade:color[0],
+  return {suggestedName,cat:group.cat,wardrobeOnly:group.wardrobeOnly===true,groupId:group.id,kind,fabric:fabric[0],shade:color[0],
     cut:cut?.[0]??'',material:fabric[1],color:color[1],fit:cut?.[1]??defaultFitFor(type[0]),warmth,form:type[2]};
 }
