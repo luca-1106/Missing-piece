@@ -174,3 +174,4 @@ input[type=checkbox],input[type=radio]{accent-color:var(--wine)}
 #garment-custom-group,#garment-custom{display:grid;gap:.65rem;margin-bottom:1rem}
 #garment-custom-group .button,#garment-custom .button{justify-self:start}
 .garment-follow-up{margin-bottom:1rem}
+dialog [data-action="garment-multicolor"],dialog [data-action="garment-single-color"]{margin-bottom:.75rem}

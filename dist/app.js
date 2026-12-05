@@ -2,7 +2,7 @@ import {blank,catalog,categories,collections,colors,materials,occasions,sample,s
 import {isEverydayGarment} from './garment-scope.js';
 import {garmentReadiness} from './engine.js';
 import {exactOffers} from './shop.js';
-import {garmentGroups,groupsFor,typesFor,fitsFor,fabricChoices,colorChoices,garmentFromChoices,
+import {garmentGroups,groupsFor,typesFor,fitsFor,fabricChoices,colorChoices,garmentFromChoices,garmentColorLabel,
   newGarmentGroup,newGarmentType,customLabel,findGarmentChoice,rememberGarmentChoices,garmentChoicesForItem,mergeGarmentDetails} from './garments.js';
 
 const storageKey = 'missing-piece.v1';
@@ -231,7 +231,7 @@ function wardrobe() {
   ${wardrobeCollection()?button('Garderobe: '+collections[wardrobeCollection()],'garment-profile','text-button'):''}
   <p class="panel-intro">${items.length?`${items.length} ${items.length===1?'kledingstuk':'kledingstukken'} · Tik of klik op een item om het aan te passen.`:'Voeg kleding toe die je al hebt. Begin met een volledige outfit zodat je meteen advies kunt krijgen.'}</p>
   ${!items.length?`<div class="empty"><h3>Wat draag je graag?</h3><p>Begin met een bovenstuk, een broek of rok en schoenen. Een jurk, jumpsuit of set met schoenen kan ook.</p><div class="actions">${button('Kleding toevoegen','add','primary')}${button('Probeer een voorbeeld','demo','text-button')}</div></div>`:
-    `<div class="item-grid">${items.map(item=>`<button class="item-card" data-action="edit" data-id="${escape(item.id)}" aria-label="Bewerk ${escape(item.name)}">${itemVisual(item)}<span class="item-meta"><strong>${escape(item.name)}</strong><small>${escape(labels.get(item.groupId)??categories[item.cat])} · ${escape(item.shade??item.color)}</small></span></button>`).join('')}</div>
+    `<div class="item-grid">${items.map(item=>`<button class="item-card" data-action="edit" data-id="${escape(item.id)}" aria-label="Bewerk ${escape(item.name)}">${itemVisual(item)}<span class="item-meta"><strong>${escape(item.name)}</strong><small>${escape(labels.get(item.groupId)??categories[item.cat])} · ${escape(garmentColorLabel(item.shade??item.color,item.multicolor))}</small></span></button>`).join('')}</div>
     <div class="footer-actions">${missing.length?`<p class="tip">Voeg nog ${list(missing)} toe om een volledige outfit te maken.</p>`:button('Kies seizoen en stijl','prefs','primary')}</div>`}
   </section>`;
 }
@@ -548,8 +548,11 @@ function renderGarmentStep(){
       body=garmentOptions(fabricChoices.map(([label])=>[label,label]));
       break;
     case 'shade':
-      title='Welke kleur heeft het?';
-      body=garmentOptions(colorChoices.map(([label])=>[label,label]));
+      title=draft.multicolor?'Welke kleur valt het meest op?':'Welke kleur heeft het?';
+      body=draft.multicolor?`<p class="panel-intro">We gebruiken de hoofdkleur om outfits te combineren.</p>
+        ${button('Eén kleur kiezen','garment-single-color','text-button')}`:
+        button('Meerkleurig','garment-multicolor','secondary');
+      body+=garmentOptions(colorChoices.map(([label])=>[label,label]));
       break;
     case 'cut':
       title='Hoe ziet de pasvorm eruit?';
@@ -561,7 +564,7 @@ function renderGarmentStep(){
       if(!item){draft.step='type';renderGarmentStep();return;}
       const groupLabel=group?.label??garmentGroups.find(entry=>entry.id===item.groupId)?.label??categories[item.cat];
       title=draft.prior?'Kledingstuk bewerken':'Controleer je kledingstuk';
-      const values={groupId:groupLabel,type:item.kind,fabric:item.fabric??item.material,shade:item.shade??item.color,cut:item.cut||'Overgeslagen'};
+      const values={groupId:groupLabel,type:item.kind,fabric:item.fabric??item.material,shade:garmentColorLabel(item.shade??item.color,item.multicolor),cut:item.cut||'Overgeslagen'};
       const fields=Object.entries(garmentLabels).filter(([step])=>step!=='cut'||fitsFor(group,draft.type).length);
       body=`<dl class="garment-summary">${fields.map(([step,label])=>`<div><dt>${label}</dt><dd>${escape(values[step]||'Nog niet gekozen')}</dd>
         ${details?button('Wijzig '+label.toLowerCase(),'garment-edit-detail','text-button',`data-value="${step}"`):''}</div>`).join('')}</dl>
@@ -767,6 +770,11 @@ document.addEventListener('click', event => {
       else{dialog.close();render();}
       break;
     case 'garment-choice': chooseGarment(target.dataset.value);break;
+    case 'garment-multicolor':
+    case 'garment-single-color':
+      garmentDraft.multicolor=action==='garment-multicolor';
+      renderGarmentStep();
+      break;
     case 'garment-back':
       if(garmentDraft){
         const steps=draftSteps();

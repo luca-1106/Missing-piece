@@ -127,3 +127,19 @@ test('legacy clothing retains its record and can be classified using the shared 
   assert.equal(item.kind,'Loafers');
   assert.equal(item.shade,'Cognac');
 });
+
+
+test('a multicolored garment needs a main shade and keeps it for outfit matching',()=>{
+  const draft={groupId:'tee',type:'Grafisch T-shirt',fabric:'Katoen',multicolor:true};
+  assert.equal(garmentFromChoices(draft,'men'),null);
+  const item=garmentFromChoices({...draft,shade:'Kobaltblauw'},'men');
+  assert.equal(item.suggestedName,'Grafisch T-shirt · Meerkleurig (Kobaltblauw) · Katoen');
+  assert.equal(item.multicolor,true);
+  assert.equal(item.color,'blauw');
+  assert.equal(item.shade,'Kobaltblauw');
+  const choices=garmentChoicesForItem(item);
+  assert.equal(choices.multicolor,true);
+  const changed=garmentFromChoices({...choices,multicolor:false,shade:'Bordeaux'},'men');
+  assert.equal(mergeGarmentDetails(item,changed).multicolor,false);
+  assert.equal(changed.color,'bordeaux');
+});
