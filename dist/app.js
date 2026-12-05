@@ -235,12 +235,19 @@ function wardrobe() {
     <div class="footer-actions">${missing.length?`<p class="tip">Voeg nog ${list(missing)} toe om een volledige outfit te maken.</p>`:button('Kies seizoen en stijl','prefs','primary')}</div>`}
   </section>`;
 }
+function collectionForAdvice(wardrobe){
+  if(wardrobe.collectionOverride===true)return wardrobe.prefs.collection??'all';
+  if(wardrobe.collectionOverride===undefined&&['men','women'].includes(wardrobe.prefs.collection))return wardrobe.prefs.collection;
+  const previous=wardrobe.prefs.collection;
+  return wardrobe.wardrobeCollection??previous??'all';
+}
+const advicePreferences=wardrobe=>({...wardrobe.prefs,collection:collectionForAdvice(wardrobe)});
 function preferences() {
-  const p = state().prefs;
+  const p = advicePreferences(state());
   return `<section class="panel">${demoBar()}<div class="panel-heading"><h2 tabindex="-1">Waar zoek je iets voor?</h2></div>
   <p class="panel-intro">Je keuzes bepalen welke outfits meetellen in je top 10.</p>
   <form id="preferences" class="prefs-form">
-    <fieldset><legend>In welke collectie wil je zoeken?</legend><div class="choices">${Object.entries(collections).map(([v,label])=>`<label class="chip"><input type="radio" name="collection" value="${v}"${(p.collection??'all')===v?' checked':''}><span>${label}</span></label>`).join('')}</div></fieldset>
+    <fieldset><legend>In welke collectie wil je zoeken?</legend>${wardrobeCollection()?'<p class="tip">Standaard gebruiken we je garderobekeuze. Je kunt hier iets anders kiezen voor je advies.</p>':''}<div class="choices">${Object.entries(collections).map(([v,label])=>`<label class="chip"><input type="radio" name="collection" value="${v}"${(p.collection??'all')===v?' checked':''}><span>${label}</span></label>`).join('')}</div></fieldset>
     <fieldset><legend>Voor welk seizoen zoek je iets?</legend><div class="choices">${chips('seasons',[...seasons,'Hele jaar'],p.seasons)}</div></fieldset>
     <fieldset><legend>Waar wil je het dragen?</legend><div class="choices">${chips('occasions',Object.keys(occasions),p.occasions)}</div></fieldset>
     <fieldset><legend>Welke stijlen passen bij je? <small>Optioneel</small></legend><div class="choices">${chips('styles',styles,p.styles)}</div></fieldset>
@@ -283,7 +290,7 @@ function aiSetupDialog() {
     <button class="button primary" type="submit">Verbind OpenAI</button>
   </form>`);
 }
-const currentFingerprint=wardrobe=>JSON.stringify([wardrobe.items.map(({photo,...item})=>item),wardrobe.prefs]);
+const currentFingerprint=wardrobe=>JSON.stringify([wardrobe.items.map(({photo,...item})=>item),advicePreferences(wardrobe)]);
 const lookupItem=id=>state().advice?.items.find(i=>i.id===id)??catalog.find(i=>i.id===id);
 const aiErrorCopy={
   'provider-key':'OpenAI accepteert de ingestelde sleutel niet.',
@@ -303,7 +310,7 @@ async function requestAdvice() {
   if(page==='advies')render();
   try{
     const response=await fetch('./api/advice',{method:'POST',headers:{'content-type':'application/json'},
-      body:JSON.stringify({items:wardrobe.items.map(({photo,...i})=>i),prefs:wardrobe.prefs,rejected:Object.values(wardrobe.rejected)})});
+      body:JSON.stringify({items:wardrobe.items.map(({photo,...i})=>i),prefs:advicePreferences(wardrobe),rejected:Object.values(wardrobe.rejected)})});
     const result=await response.json();
     if(!response.ok)throw Error(aiErrorCopy[result.error]??'Er kon geen nieuw AI-advies worden gemaakt. Je kunt het opnieuw proberen.');
     if(tag!==currentFingerprint(wardrobe)||rejectedTag!==JSON.stringify(wardrobe.rejected))return;
@@ -402,7 +409,7 @@ function rankWardrobe(wardrobe,candidates){
     worker.addEventListener('message',event=>finish(event.data),{once:true});
     worker.addEventListener('error',()=>finish({error:true}),{once:true});
     worker.addEventListener('messageerror',()=>finish({error:true}),{once:true});
-    worker.postMessage({items:wardrobe.items.map(({photo,...item})=>item),prefs:wardrobe.prefs,
+    worker.postMessage({items:wardrobe.items.map(({photo,...item})=>item),prefs:advicePreferences(wardrobe),
       rejected:wardrobe.rejected,trends,candidates});
   }catch{
     task.worker?.terminate();
@@ -412,7 +419,8 @@ function rankWardrobe(wardrobe,candidates){
 }
 
 function results() {
-  const {items,prefs,rejected} = state();
+  const {items,rejected} = state();
+  const prefs=advicePreferences(state());
   if (garmentReadiness(items).length) return `<section class="panel">${demoBar()}<div class="panel-heading"><h2 tabindex="-1">Je aankoopadvies</h2></div><div class="empty"><h3>Voeg eerst een volledige outfit toe</h3><p>Je mist nog ${list(garmentReadiness(items))}.</p><div class="actions">${button('Naar mijn garderobe','wardrobe','primary')}${button('Probeer een voorbeeld','demo','text-button')}</div></div></section>`;
   const readyAdvice=state().advice?.fingerprint===currentFingerprint(state())?state().advice:null;
   const calculation=rankWardrobe(state(),readyAdvice?.items??[]);
@@ -650,7 +658,7 @@ async function saveGarment(form,fields){
 async function shopDialog(id) {
   const item=lookupItem(id);
   if(!item)return;
-  const prefs=state().prefs;
+  const prefs=advicePreferences(state());
   showDialog(item.name,`<div class="dialog-body shop-dialog">
     <figure>${photoHtml(item,'shop-photo',item.name)}<figcaption>${item.id.startsWith('a')?'Gegenereerde foto van de aanbevolen uitvoering':'Voorbeeldfoto van het aanbevolen kledingtype'}</figcaption></figure>
     ${item.detail?`<p>${escape([item.shade,item.construction,item.detail].join(' · '))}</p>`:''}
@@ -965,7 +973,9 @@ document.addEventListener('submit',async event=>{
       form.querySelector('[name="occasions"]').focus();
       return;
     }
-    state().prefs={collection:f.get('collection')??'all',seasons:f.getAll('seasons'),occasions:f.getAll('occasions'),styles:f.getAll('styles'),exclusions:f.getAll('exclusions'),
+    const collection=f.get('collection')??'all';
+    state().collectionOverride=collection!==wardrobeCollection();
+    state().prefs={collection,seasons:f.getAll('seasons'),occasions:f.getAll('occasions'),styles:f.getAll('styles'),exclusions:f.getAll('exclusions'),
       budget:f.get('budget')};
     save();navigate('advies');void requestAdvice();
   }
