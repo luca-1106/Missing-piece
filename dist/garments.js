@@ -16,13 +16,13 @@ export const garmentGroups=[
   {id:'shoes',label:'Schoenen',cat:'shoes',fits:[],types:[
     ['Sneakers',1,1],['Loafers',1,3],['Nette veterschoenen',1,4],['Enkellaarzen',2,2],['Hoge laarzen',2,2],
     ['Chelsea boots',1,2],['Wandelschoenen',2,0],['Sandalen',0,1],['Slippers',0,0],
-    ['Pumps',1,4,'women'],['Ballerina’s',1,2,'women'],['Muiltjes',0,2],['Espadrilles',0,1],['Clogs',1,1],['Bootschoenen',1,2],['Derby’s',1,3],['Oxfords',1,4],['Monk straps',1,3],['Chukka boots',1,2],['Hardloopschoenen',1,0],['Haksandalen',0,3,'women'],['Overknee-laarzen',2,3,'women']]},
+    ['Pumps',1,4,'women'],['Ballerina’s',1,2,'women'],['Muiltjes',0,2,'women'],['Espadrilles',0,1],['Clogs',1,1],['Bootschoenen',1,2],['Derby’s',1,3],['Oxfords',1,4],['Monk straps',1,3],['Chukka boots',1,2],['Hardloopschoenen',1,0],['Haksandalen',0,3,'women'],['Overknee-laarzen',2,3,'women']]},
   {id:'trousers',label:'Broek',cat:'bottom',fits:bottoms,types:[
     ['Jeans',1,1],['Chino',1,2,null,'trouserCuts'],['Pantalon',1,3,null,'trouserCuts'],['Joggingbroek',1,0,null,'trouserCuts'],['Cargobroek',1,1,null,'trouserCuts'],
-    ['Linnen broek',0,2,null,'trouserCuts'],['Korte broek',0,1,null,'shortCuts'],['Bermuda',0,2,null,'shortCuts'],['Legging',0,0,null,'none'],['Corduroybroek',2,2],['Culotte',1,2,'women','none'],['Palazzobroek',1,2,'women','none'],['Fietsbroek',0,0,null,'none'],['Trainingsbroek',1,0,null,'trouserCuts']]},
-  {id:'tee',label:'T-shirt of top',cat:'top',fits:tops,types:[
-    ['T-shirt met ronde hals',0,1],['T-shirt met V-hals',0,1],['Longsleeve',1,1],['Tanktop',0,1],
-    ['Polo',0,2],['Sportshirt',0,0],['Cropped top',0,1,'women'],['Spaghettitop',0,2,'women'],['Haltertop',0,2,'women'],['Bandeautop',0,2,'women'],['Peplumtop',0,2,'women','none'],['Bodysuit',0,2,'women','none'],['Henley',1,1],['Rugbyshirt',1,1],['Grafisch T-shirt',0,1]]},
+    ['Linnen broek',0,2,null,'trouserCuts'],['Korte broek',0,1,null,'shortCuts'],['Bermuda',0,2,null,'shortCuts'],['Legging',0,0,'women','none'],['Corduroybroek',2,2],['Culotte',1,2,'women','none'],['Palazzobroek',1,2,'women','none'],['Fietsbroek',0,0,null,'none'],['Trainingsbroek',1,0,null,'trouserCuts']]},
+  {id:'tee',label:'T-shirt of top',menLabel:'T-shirt',cat:'top',fits:tops,types:[
+    ['T-shirt met ronde hals',0,1],['T-shirt met V-hals',0,1],['Longsleeve',1,1],['Mouwloos shirt',0,1,'men'],['Tanktop',0,1,'women'],
+    ['Polo',0,2],['Sportshirt',0,0],['Top',0,1,'women'],['Cropped top',0,1,'women'],['Spaghettitop',0,2,'women'],['Haltertop',0,2,'women'],['Bandeautop',0,2,'women'],['Peplumtop',0,2,'women','none'],['Bodysuit',0,2,'women','none'],['Henley',1,1],['Rugbyshirt',1,1],['Grafisch T-shirt',0,1]]},
   {id:'shirt',label:'Overhemd',cat:'top',fits:tops,types:[
     ['Oxfordoverhemd',1,2],['Popeline overhemd',0,3],['Flanellen overhemd',2,1],['Linnen overhemd',0,2],
     ['Overhemd met korte mouwen',0,2],['Casual overhemd',1,1],['Klassiek overhemd',1,3],['Denim overhemd',1,1],['Smokingoverhemd',1,4,'men'],['Overhemd met camp-kraag',0,2],['Overhemd met opstaande kraag',0,2]]},
@@ -40,8 +40,8 @@ export const garmentGroups=[
   {id:'dress',label:'Jurk',cat:'dress',audience:'women',fits:dresses,types:[
     ['Mini-jurk',0,2],['Midi-jurk',1,2],['Maxi-jurk',1,2],['Blousejurk',1,2],['Wikkeljurk',0,2],
     ['Gebreide jurk',2,2],['Cocktailjurk',0,3],['Avondjurk',1,4],['Slipdress',0,3],['Kokerjurk',1,3,null,'none'],['A-lijnjurk',1,2,null,'none'],['Strandjurk',0,1],['Trui-jurk',2,1]]},
-  {id:'set',label:'Pak, set of jumpsuit',cat:'dress',fits:tops,types:[
-    ['Pak',1,3,null,'tailored'],['Smoking',1,4,'men','tailored'],['Bijpassende set',1,2,null,'none'],['Jumpsuit',1,2,null,'dresses'],['Tuinbroek',1,1,null,'trouserCuts'],['Playsuit',0,1,null,'dresses'],['Tuniekset',1,2,null,'dresses'],['Abaya',1,3,'women','dresses'],['Salwar kameez',1,3,null,'dresses'],['Sari',0,3,'women','none'],['Kaftan',0,2,null,'dresses'],['Kimono',1,2,null,'none'],['Jilbab',1,2,'women','dresses']]},
+  {id:'set',label:'Pak, set of jumpsuit',menLabel:'Pak of set',cat:'dress',fits:tops,types:[
+    ['Pak',1,3,null,'tailored'],['Smoking',1,4,'men','tailored'],['Bijpassende set',1,2,null,'none'],['Jumpsuit',1,2,'women','dresses'],['Tuinbroek',1,1,null,'trouserCuts'],['Playsuit',0,1,'women','dresses'],['Tuniekset',1,2,null,'dresses'],['Abaya',1,3,'women','dresses'],['Salwar kameez',1,3,null,'dresses'],['Sari',0,3,'women','none'],['Kaftan',0,2,null,'dresses'],['Kimono',1,2,null,'none'],['Jilbab',1,2,'women','dresses']]},
   {id:'accessory',label:'Accessoire',cat:'accessory',fits:[],types:[
     ['Riem',0,2],['Tas',0,2],['Sjaal',1,2],['Muts',1,1],['Pet',0,1],['Hoed',0,2],['Stropdas',0,4],['Pochet',0,4],['Zonnebril',0,2],['Handschoenen',1,2],['Sieraden',0,3],['Horloge',0,3],
     ['Hoofddoek',0,2],['Panty',1,2],['Sokken',1,1],['Vlinderdas',0,4],['Bretels',0,3],
@@ -83,24 +83,44 @@ export const newGarmentType='__new_type';
 export const customLabel=value=>String(value??'').trim().replace(/\s+/g,' ').slice(0,40);
 const sameLabel=(a,b)=>a.localeCompare(b,'nl',{sensitivity:'base'})===0;
 const libraryList=(library,key)=>Array.isArray(library?.[key])?library[key]:[];
-const outfitCategories=new Set(['top','bottom','dress','shoes','layer','accessory']);
+const removedGroups=new Set(['accessory','sleep','underwear','other']);
+export const outfitRoles={top:'Als bovenstuk',bottom:'Als broek of rok',dress:'Als complete outfit',
+  shoes:'Als schoenen',layer:'Als jas of extra laag'};
+const removedCategoryNames=['Accessoires','Nachtkleding','Loungekleding','Ondergoed','Thermokleding','Ondergoed/thermo'];
+const groupAvailable=(group,collection)=>!removedGroups.has(group.id)
+  &&isEverydayGarment({groupId:group.id})&&(!group.audience||group.audience===collection);
+const modelAvailable=(kind,audience,collection)=>isEverydayGarment({kind})&&(!audience||audience===collection);
+
+export function customCategoryAvailable(label,collection){
+  if(!customModelAvailable(label,collection)
+    ||removedCategoryNames.some(name=>sameLabel(name,label)))return false;
+  return !garmentGroups.some(group=>sameLabel(group.label,label)&&(!groupAvailable(group,collection)||(collection==='men'&&group.menLabel)));
+}
+
+export function customModelAvailable(kind,collection){
+  if(!kind||kind===newGarmentType||sameLabel(kind,'Anders')||!isEverydayGarment({kind}))return false;
+  const known=garmentGroups.flatMap(group=>group.types.filter(([label])=>sameLabel(label,kind)).map(model=>({group,model})));
+  return !known.length||known.some(({group,model})=>groupAvailable(group,collection)&&modelAvailable(kind,model[3],collection));
+}
 
 export function groupsFor(collection,library={}){
   if(!['men','women'].includes(collection))return [];
   const personal=libraryList(library,'groups').filter(group=>typeof group?.id==='string'&&group.id.startsWith('custom-')
-    &&typeof group.label==='string'&&Boolean(group.label.trim())&&outfitCategories.has(group.cat));
-  return [...garmentGroups.filter(group=>isEverydayGarment({groupId:group.id})&&(!group.audience||group.audience===collection)),
+    &&typeof group.label==='string'&&customCategoryAvailable(group.label,collection)&&Object.hasOwn(outfitRoles,group.cat));
+  const standard=garmentGroups.filter(group=>groupAvailable(group,collection));
+  return [...standard.map(group=>collection==='men'&&group.menLabel?{...group,label:group.menLabel}:group),
     ...personal.map(group=>({...group,fits:visualCuts,types:[]}))];
 }
 export function typesFor(group,collection,library={}){
-  if(!group||!isEverydayGarment({groupId:group.id})||!['men','women'].includes(collection)||(group.audience&&group.audience!==collection))return [];
-  const stored=libraryList(library,'models').filter(entry=>entry?.groupId===group.id&&typeof entry.label==='string'&&entry.label.trim());
-  const types=group.types.filter(([kind,,,audience])=>isEverydayGarment({kind})&&(!audience||audience===collection));
+  if(!group||!['men','women'].includes(collection)||!groupAvailable(group,collection))return [];
+  const stored=libraryList(library,'models').filter(entry=>entry?.groupId===group.id&&typeof entry.label==='string');
+  const types=group.types.filter(([kind,,,audience])=>modelAvailable(kind,audience,collection));
   for(const entry of stored){
-    if(entry.label!==newGarmentType&&isEverydayGarment({kind:entry.label})&&!types.some(([label])=>sameLabel(label,entry.label)))types.push([entry.label,1,group.cat==='accessory'?2:1]);
+    if(customModelAvailable(entry.label,collection)&&!types.some(([label])=>sameLabel(label,entry.label)))types.push([entry.label,1,1]);
   }
-  return [...types,[newGarmentType,1,group.cat==='accessory'?2:1]];
+  return [...types,[newGarmentType,1,1]];
 }
+
 export function findGarmentChoice(choices,label,labelOf=value=>value[0]){
   return choices.find(value=>sameLabel(labelOf(value),label));
 }
@@ -136,7 +156,7 @@ export function garmentFromChoices(draft,collection,library={}){
   const cut=fitsFor(group,draft.type).find(entry=>entry[0]===draft.cut);
   if(draft.cut&&!cut)return null;
   const kind=type[0]===newGarmentType?customLabel(draft.customType):type[0];
-  if(!kind||kind===newGarmentType||!isEverydayGarment({kind}))return null;
+  if(type[0]===newGarmentType&&!customModelAvailable(kind,collection))return null;
   const multicolor=draft.multicolor===true;
   const nameParts=[kind,garmentColorLabel(color[0],multicolor),...(['Weet ik niet','Anders'].includes(fabric[0])?[]:[fabric[0]]),...(cut?[cut[0]]:[])];
   const suggestedName=nameParts.reduce((name,part)=>name.length+part.length+3<=80?(name?name+' · ':'')+part:name,'');

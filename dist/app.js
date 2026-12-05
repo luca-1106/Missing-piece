@@ -1,9 +1,8 @@
 import {blank,catalog,categories,collections,colors,materials,occasions,sample,seasons,styles} from './catalog.js';
-import {isEverydayGarment} from './garment-scope.js';
 import {garmentReadiness} from './engine.js';
 import {exactOffers} from './shop.js';
 import {garmentGroups,groupsFor,typesFor,fitsFor,fabricChoices,colorChoices,garmentFromChoices,garmentColorLabel,
-  newGarmentGroup,newGarmentType,customLabel,findGarmentChoice,rememberGarmentChoices,garmentChoicesForItem,mergeGarmentDetails} from './garments.js';
+  newGarmentGroup,newGarmentType,customLabel,findGarmentChoice,rememberGarmentChoices,garmentChoicesForItem,mergeGarmentDetails,outfitRoles,customCategoryAvailable,customModelAvailable} from './garments.js';
 
 const storageKey = 'missing-piece.v1';
 const fresh = () => ({items:[],prefs:structuredClone(blank),rejected:{}});
@@ -505,8 +504,6 @@ function garmentOptions(values){
   return `<div class="garment-options">${values.map(([value,label])=>button(escape(label),'garment-choice','secondary',
     `data-value="${escape(value)}"${garmentDraft[garmentDraft.step]===value?' aria-pressed="true"':''}`)).join('')}</div>`;
 }
-const outfitRoles={top:'Als bovenstuk',bottom:'Als broek of rok',dress:'Als jurk, jumpsuit of set',
-  shoes:'Als schoenen',layer:'Als jas of extra laag',accessory:'Als accessoire'};
 const searchableGarmentLabel=value=>value.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase().trim();
 function garmentPicker(values,other,label,form=''){
   return `<div class="garment-picker">
@@ -766,8 +763,9 @@ document.addEventListener('click', event => {
       if(!['men','women'].includes(target.dataset.value))break;
       state().wardrobeCollection=target.dataset.value;
       save();
+      render();
       if(garmentDraft)renderGarmentStep();
-      else{dialog.close();render();}
+      else dialog.close();
       break;
     case 'garment-choice': chooseGarment(target.dataset.value);break;
     case 'garment-multicolor':
@@ -922,12 +920,12 @@ document.addEventListener('submit',async event=>{
     if(!draft)return;
     const label=customLabel(f.get('categoryName'));
     const cat=f.get('outfitCategory');
-    if(!label||!isEverydayGarment({kind:label})){
-      form.elements.categoryName.setCustomValidity(label?'Kies een categorie voor een gewone outfit.':'Vul de naam van de categorie in.');
+    if(!customCategoryAvailable(label,wardrobeCollection())){
+      form.elements.categoryName.setCustomValidity(label?'Deze categorie is niet beschikbaar voor je garderobe.':'Vul de naam van de categorie in.');
       form.elements.categoryName.reportValidity();
       return;
     }
-    if(!Object.hasOwn(categories,cat))return;
+    if(!Object.hasOwn(outfitRoles,cat))return;
     const known=findGarmentChoice(groupsFor(wardrobeCollection(),state().customGarments),label,group=>group.label);
     draft.customGroup=known?null:{id:draft.customGroup?.id??'custom-'+crypto.randomUUID(),label,cat};
     draft.groupId=known?.id??draft.customGroup.id;
@@ -941,8 +939,8 @@ document.addEventListener('submit',async event=>{
     const draft=garmentDraft;
     if(!draft)return;
     const name=customLabel(f.get('customType'));
-    if(!name||name===newGarmentType||!isEverydayGarment({kind:name})){
-      const message=name&&name!==newGarmentType?'Kies een model voor een gewone outfit.':'Vul de naam van het model in.';
+    if(!customModelAvailable(name,wardrobeCollection())){
+      const message=name&&name!==newGarmentType?'Dit model is niet beschikbaar voor je garderobe.':'Vul de naam van het model in.';
       form.elements.customType.setCustomValidity(message);
       form.elements.customType.reportValidity();
       return;

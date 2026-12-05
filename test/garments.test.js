@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {groupsFor,typesFor,fitsFor,garmentFromChoices,newGarmentType,rememberGarmentChoices,findGarmentChoice,garmentChoicesForItem,mergeGarmentDetails} from '../dist/garments.js';
+import {groupsFor,typesFor,fitsFor,garmentFromChoices,newGarmentType,rememberGarmentChoices,findGarmentChoice,garmentChoicesForItem,mergeGarmentDetails,customCategoryAvailable,outfitRoles} from '../dist/garments.js';
 
 test('garment options are selected for the wardrobe before showing categories',()=>{
   assert.deepEqual(groupsFor('all'),[]);
@@ -27,9 +27,9 @@ test('a coat and trousers have model-specific cuts and shoes have no fit questio
   assert.equal(garmentFromChoices({...material,groupId:'shoes',type:'Loafers',cut:'Tapered'},'men'),null);
 });
 test('fit is optional and a custom model is supported with a usable default name',()=>{
-  const draft={fabric:'Weet ik niet',shade:'Ecru',groupId:'accessory',type:newGarmentType,customType:' Haarband '};
+  const draft={fabric:'Weet ik niet',shade:'Ecru',groupId:'shoes',type:newGarmentType,customType:' Klompsneakers '};
   const item=garmentFromChoices(draft,'women');
-  assert.equal(item.suggestedName,'Haarband · Ecru');
+  assert.equal(item.suggestedName,'Klompsneakers · Ecru');
   assert.equal(item.fit,'Recht');
   assert.equal(item.material,'Anders');
   assert.equal(garmentFromChoices({...draft,customType:'   '},'women'),null);
@@ -43,7 +43,6 @@ test('visual cut is offered only for models that can have different silhouettes'
   assert.ok(!fitsFor(find('trousers'),'Chino').some(([label])=>label==='Flared'));
   assert.deepEqual(fitsFor(find('skirt'),'Kokerrok'),[]);
   assert.ok(fitsFor(find('skirt'),'Midi-rok').some(([label])=>label==='A-lijn'));
-  for(const id of ['sleep','underwear','other'])assert.ok(find(id));
 });
 
 
@@ -92,8 +91,7 @@ test('daily outfits retain casual models and omit sportswear, swimwear and costu
   for(const [id,present,excluded] of [
     ['shoes','Sneakers','Hardloopschoenen'],
     ['trousers','Joggingbroek','Fietsbroek'],
-    ['tee','Rugbyshirt','Sportshirt'],
-    ['other','Uniform','Kostuum']
+    ['tee','Rugbyshirt','Sportshirt']
   ]){
     const choices=typesFor(groups.find(group=>group.id===id),'women');
     assert.ok(findGarmentChoice(choices,present));
@@ -142,4 +140,45 @@ test('a multicolored garment needs a main shade and keeps it for outfit matching
   const changed=garmentFromChoices({...choices,multicolor:false,shade:'Bordeaux'},'men');
   assert.equal(mergeGarmentDetails(item,changed).multicolor,false);
   assert.equal(changed.color,'bordeaux');
+});
+
+
+test('both wardrobes omit the removed categories, including equivalent custom choices',()=>{
+  const customAccessory={id:'custom-jewelry',label:'Sieraden',cat:'accessory'};
+  for(const profile of ['women','men']){
+    const groups=groupsFor(profile,{groups:[customAccessory]});
+    for(const id of ['accessory','underwear','sleep','other',customAccessory.id]){
+      assert.ok(!groups.some(group=>group.id===id),id);
+    }
+    assert.ok(!Object.hasOwn(outfitRoles,'accessory'));
+    for(const label of ['Accessoire','Accessoires','Ondergoed','Thermokleding','Nachtkleding','Overige kleding']){
+      assert.equal(customCategoryAvailable(label,profile),false,label);
+    }
+  }
+});
+
+test('both wardrobe profiles show their own models and share everyday basics',()=>{
+  const options=profile=>groupsFor(profile).flatMap(group=>typesFor(group,profile).map(([label])=>label));
+  const men=options('men'),women=options('women');
+  for(const label of ['Legging','Top','Tanktop','Cropped top','Pumps','Muiltjes','Jumpsuit','Playsuit']){
+    assert.ok(women.includes(label),label);
+    assert.ok(!men.includes(label),label);
+  }
+  for(const label of ['Mouwloos shirt','Smoking','Smokingjasje','Smokingoverhemd']){
+    assert.ok(men.includes(label),label);
+    assert.ok(!women.includes(label),label);
+  }
+  for(const label of ['Jeans','Sneakers','Linnen overhemd','Blazer','Pak','Polo']){
+    assert.ok(men.includes(label)&&women.includes(label),label);
+  }
+  assert.equal(groupsFor('men').find(group=>group.id==='tee').label,'T-shirt');
+  assert.equal(groupsFor('men').find(group=>group.id==='set').label,'Pak of set');
+  assert.equal(groupsFor('women').find(group=>group.id==='tee').label,'T-shirt of top');
+  assert.equal(customCategoryAvailable('Top','men'),false);
+  assert.equal(customCategoryAvailable('T-shirt of top','men'),false);
+  const draft={groupId:'trousers',type:newGarmentType,customType:'legging',fabric:'Katoen',shade:'Zwart'};
+  assert.equal(garmentFromChoices(draft,'men'),null);
+  const own={models:[{groupId:'tee',label:'Smokingoverhemd'}]};
+  const tee=groupsFor('women',own).find(group=>group.id==='tee');
+  assert.ok(!typesFor(tee,'women',own).some(([label])=>label==='Smokingoverhemd'));
 });
