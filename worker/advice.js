@@ -7,7 +7,7 @@ const keyPath='private/config/openai-v1.json';
 const allowed={
   cat:['top','bottom','dress','shoes','layer','accessory'],
   color:['zwart','navy','blauw','grijs','ecru','wit','beige','bruin','groen','bordeaux','rood','roze','oranje','geel','paars'],
-  material:['Katoen','Linnen','Wol','Denim','Leer','Suède','Synthetisch','Zijde','Anders'],
+  material:['Katoen','Linnen','Wol','Denim','Corduroy','Leer','Suède','Synthetisch','Zijde','Anders'],
   fit:['Aansluitend','Recht','Ruim'],
   collection:['all','men','women'],
   style:['Minimalistisch','Casual','Smart casual','Zakelijk','Streetwear','Sportief','Outdoor','Vintage','Expressief','Formeel','Bescheiden','Ceremonieel'],

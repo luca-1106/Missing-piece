@@ -7,7 +7,7 @@ export const colors = {
   beige:'#c7ac87', bruin:'#604536', groen:'#6b7656', bordeaux:'#773244', rood:'#b74544',
   roze:'#c9869c', oranje:'#cf7c44', geel:'#dec276', paars:'#786891'
 };
-export const materials = ['Katoen','Linnen','Wol','Denim','Leer','Suède','Synthetisch','Zijde','Anders'];
+export const materials = ['Katoen','Linnen','Wol','Denim','Corduroy','Leer','Suède','Synthetisch','Zijde','Anders'];
 export const fits = ['Aansluitend', 'Recht', 'Ruim'];
 export const weights = ['Licht', 'Middel', 'Warm'];
 export const collections = {all:'Maakt niet uit',men:'Herenmode',women:'Damesmode'};

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {materials} from '../dist/catalog.js';
 import {groupsFor,typesFor,fitsFor,garmentFromChoices,newGarmentType,rememberGarmentChoices,findGarmentChoice,garmentChoicesForItem,mergeGarmentDetails,customCategoryAvailable,outfitRoles} from '../dist/garments.js';
 
 test('garment options are selected for the wardrobe before showing categories',()=>{
@@ -181,4 +182,18 @@ test('both wardrobe profiles show their own models and share everyday basics',()
   const own={models:[{groupId:'tee',label:'Smokingoverhemd'}]};
   const tee=groupsFor('women',own).find(group=>group.id==='tee');
   assert.ok(!typesFor(tee,'women',own).some(([label])=>label==='Smokingoverhemd'));
+});
+
+
+test('corduroy is a selectable fabric and an independent advice material',()=>{
+  assert.ok(materials.includes('Corduroy'));
+  for(const [groupId,type,collection] of [
+    ['trousers','Corduroybroek','men'],['shirt','Casual overhemd','men'],['cardigan','Casual overshirt','women'],
+    ['blazer','Blazer','women'],['coat','Overgangsjas','men'],['skirt','Midi-rok','women']
+  ]){
+    const item=garmentFromChoices({groupId,type,fabric:'Corduroy',shade:'Donkerbruin'},collection);
+    assert.equal(item?.material,'Corduroy',type);
+    assert.match(item.suggestedName,/Corduroy$/);
+    assert.equal(garmentChoicesForItem(item).fabric,'Corduroy');
+  }
 });

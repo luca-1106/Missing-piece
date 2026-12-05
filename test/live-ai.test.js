@@ -56,12 +56,14 @@ test('AI uses the handbook, applies hard criteria and caches a checked photo acr
     assert.equal('rain' in input.items[0],false);
     assert.doesNotMatch(payload.input[0].content,/klimaat|regen/i);
     assert.equal(input.items[0].photo,undefined);
+    assert.equal(input.items.find(item=>item.name==='Corduroybroek')?.material,'Corduroy');
+    assert.ok(payload.text.format.schema.properties.items.items.properties.material.enum.includes('Corduroy'));
     assert.deepEqual(input.rejected.map(entry=>entry.reason),['Te netjes']);
     return output({items:[confirmed,candidate,{...confirmed,name:'Nieuwe naam'},
-      {...candidate,collection:'women'},{...candidate,material:'Leer'},{...candidate,price:200}]});
+      {...candidate,collection:'women'},{...candidate,material:'Leer'},{...candidate,material:'Corduroy'},{...candidate,price:200}]});
   });
-  const result=await worker.fetch(request('/api/advice',{items:sample.map(item=>({...item,rain:true})),
-    prefs:{...blank,collection:'men',seasons:['Herfst'],budget:'100',exclusions:['Leer'],climate:'Koud en regenachtig',setting:'Vooral buiten'},
+  const result=await worker.fetch(request('/api/advice',{items:[...sample.map(item=>({...item,rain:true})),{...sample[3],name:'Corduroybroek',material:'Corduroy'}],
+    prefs:{...blank,collection:'men',seasons:['Herfst'],budget:'100',exclusions:['Leer','Corduroy'],climate:'Koud en regenachtig',setting:'Vooral buiten'},
     rejected:[{item:sample[0],reason:'Te netjes'}]}),env);
   assert.equal(result.status,200);
   const items=(await result.json()).items;

@@ -67,7 +67,7 @@ function styleAffinity(i, styles) {
     'Minimalistisch':neutral.has(i.color) && i.fit !== 'Ruim',
     'Casual':i.form <= 2, 'Smart casual':fitRange(i.form,1,3), 'Zakelijk':i.form >= 3,
     'Streetwear':i.fit === 'Ruim' || i.material === 'Denim', 'Sportief':i.form <= 1 || i.material === 'Synthetisch',
-    'Outdoor':i.form <= 1, 'Vintage':['Denim','Wol','Suède'].includes(i.material),
+    'Outdoor':i.form <= 1, 'Vintage':['Denim','Corduroy','Wol','Suède'].includes(i.material),
     'Expressief':!neutral.has(i.color), 'Formeel':i.form >= 3, 'Bescheiden':i.fit === 'Ruim',
     'Ceremonieel':i.form >= 3
   };

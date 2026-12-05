@@ -61,7 +61,7 @@ export const garmentGroups=[
 ];
 
 export const fabricChoices=[
-  ['Katoen','Katoen'],['Linnen','Linnen'],['Denim','Denim'],['Wol','Wol'],['Merinowol','Wol'],['Kasjmier','Wol'],
+  ['Katoen','Katoen'],['Linnen','Linnen'],['Denim','Denim'],['Corduroy','Corduroy'],['Wol','Wol'],['Merinowol','Wol'],['Kasjmier','Wol'],
   ['Leer','Leer'],['Suède','Suède'],['Zijde','Zijde'],['Viscose','Synthetisch'],['Lyocell','Synthetisch'],
   ['Polyester','Synthetisch'],['Nylon','Synthetisch'],['Kunstleer','Synthetisch'],['Canvas','Katoen'],
   ['Rubber','Synthetisch'],['Materiaalmix','Anders'],['Anders','Anders'],['Weet ik niet','Anders']
