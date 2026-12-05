@@ -173,3 +173,4 @@ input[type=checkbox],input[type=radio]{accent-color:var(--wine)}
 .garment-picker .field{flex:1;min-width:0}
 #garment-custom-group,#garment-custom{display:grid;gap:.65rem;margin-bottom:1rem}
 #garment-custom-group .button,#garment-custom .button{justify-self:start}
+.garment-follow-up{margin-bottom:1rem}

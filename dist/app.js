@@ -35,6 +35,7 @@ const aiPhotos=new Map();
 let previousTrigger = null;
 let undoRejected = null;
 let garmentDraft = null;
+let garmentFollowUp = null;
 const state = () => data[data.mode];
 let googleAccount=null;
 const root = document.querySelector('#view');
@@ -220,10 +221,13 @@ function itemVisual(item) {
 const demoBar = () => data.mode==='demo' ? `<div class="callout">Je bekijkt een voorbeeldgarderobe. <button class="clear" data-action="own">Naar mijn garderobe</button></div>` : '';
 function wardrobe() {
   const {items} = state();
+  const followUp=garmentFollowUp===state();
   const missing = garmentReadiness(items);
   const labels=new Map([...garmentGroups,...groupsFor(wardrobeCollection(),state().customGarments)].map(({id,label})=>[id,label]));
   return `<section class="panel">${demoBar()}<div class="panel-heading"><h2 tabindex="-1">${data.mode==='demo'?'Voorbeeldgarderobe':'Jouw garderobe'}</h2>
-  ${items.length?button('Kleding toevoegen','add','secondary'):''}</div>
+  ${items.length&&!followUp?button('Kleding toevoegen','add','secondary'):''}</div>
+  ${followUp?`<div class="garment-follow-up actions">${button('Nog een kledingstuk toevoegen','add','primary')}
+    ${button('Naar mijn garderobe','garment-finish','secondary')}</div>`:''}
   ${wardrobeCollection()?button('Garderobe: '+collections[wardrobeCollection()],'garment-profile','text-button'):''}
   <p class="panel-intro">${items.length?`${items.length} ${items.length===1?'kledingstuk':'kledingstukken'} · Tik of klik op een item om het aan te passen.`:'Voeg kleding toe die je al hebt. Begin met een volledige outfit zodat je meteen advies kunt krijgen.'}</p>
   ${!items.length?`<div class="empty"><h3>Wat draag je graag?</h3><p>Begin met een bovenstuk, een broek of rok en schoenen. Een jurk, jumpsuit of set met schoenen kan ook.</p><div class="actions">${button('Kleding toevoegen','add','primary')}${button('Probeer een voorbeeld','demo','text-button')}</div></div>`:
@@ -433,6 +437,7 @@ function results() {
 }
 function render() {
   page = currentView();
+  if(page!=='garderobe')garmentFollowUp=null;
   if(page!=='advies'&&ranking.status==='pending')cancelRanking();
   document.querySelector('.hero').hidden = page!=='garderobe';
   document.querySelectorAll('nav a').forEach(a => a.dataset.view===(page==='garderobe'?'garderobe':'advies')
@@ -461,6 +466,11 @@ function garmentProfile(){
     <div class="garment-options">${['men','women'].map(value=>button(collections[value],'set-garment-profile','secondary',`data-value="${value}"`)).join('')}</div>`);
 }
 function startGarment(item){
+  if(garmentFollowUp){
+    garmentFollowUp=null;
+    render();
+    root.querySelector('[data-action="add"]')?.focus();
+  }
   garmentDraft=item?{...garmentChoicesForItem(item),step:'review',name:item.name,file:null,prior:item,reviewStored:true}:
     {step:'groupId',name:'',file:null};
   if(item&&item.name===draftDetails()?.suggestedName)garmentDraft.name='';
@@ -626,9 +636,11 @@ async function saveGarment(form,fields){
     wardrobe.items=draft.prior?wardrobe.items.map(entry=>entry.id===saved.id?saved:entry):[...wardrobe.items,saved];
     garmentDraft=null;
     dialog.close();
+    if(!draft.prior)garmentFollowUp=wardrobe;
     save(draft.prior?'Kledingstuk bijgewerkt.':'Toegevoegd aan je garderobe.');
     render();
-    root.querySelector('h2')?.focus({preventScroll:true});
+    if(draft.prior)root.querySelector('h2')?.focus({preventScroll:true});
+    else root.querySelector('.garment-follow-up [data-action="add"]')?.focus();
   }catch{
     error.textContent='Deze foto kan niet worden geopend. Kies een andere foto of sla het kledingstuk zonder foto op.';
     error.hidden=false;
@@ -733,6 +745,11 @@ document.addEventListener('click', event => {
   switch (action) {
     case 'start': if(data.mode!=='own'){data.mode='own';writeBrowser();} navigate('garderobe');startGarment();break;
     case 'add': startGarment();break;
+    case 'garment-finish':
+      garmentFollowUp=null;
+      render();
+      root.querySelector('h2')?.focus();
+      break;
     case 'garment-profile': garmentDraft=null;garmentProfile();break;
     case 'set-garment-profile':
       if(!['men','women'].includes(target.dataset.value))break;
