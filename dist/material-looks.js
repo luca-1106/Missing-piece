@@ -89,3 +89,36 @@ export function materialLooksFor(groupId,category,kind){
   if(Object.hasOwn(materialLookProfiles,groupId))return materialLookProfiles[groupId];
   return Object.hasOwn(fallbackProfile,category)?materialLookProfiles[fallbackProfile[category]]:[matte,woven,sheen];
 }
+
+
+const materialLookEvidence={
+  [matte]:'egaal, zonder duidelijke structuur of lichtreflectie',
+  [sheen]:'egaal met een doorlopende, zachte reflectie',
+  [linen]:'droog, mat oppervlak met zichtbare onregelmatige garens',
+  [denim]:'stevige diagonale keperstructuur, soms met lichte dwarsdraden',
+  [cord]:'duidelijke parallelle ribben met verhoogde fluweelachtige pool',
+  [fine]:'kleine, dicht opeenstaande gebreide steken',
+  [chunky]:'grote, duidelijk afzonderlijke gebreide steken',
+  ['Kabelgebreid']:'verhoogde, in elkaar gedraaide gebreide banen',
+  ['Geribd']:'regelmatige afwisseling van verhoogde en verzonken gebreide banen',
+  [jersey]:'soepel, egaal fijn breisel met subtiele steken',
+  [fleece]:'een opstaande, wollige of pluizige pool',
+  [woven]:'zichtbare kruisingen van draden of reliëf in het weefsel',
+  [quilted]:'doorstiksels die het oppervlak opdelen in gevulde vlakken',
+  [smoothLeather]:'zeer dicht oppervlak met fijne nerf of een egale leerlook',
+  [suede]:'korte, matte pool met nuance door de richting van de vezels',
+  ['Lakglans']:'een scherpe, haast spiegelende reflectie',
+  ['Canvas of geweven']:'duidelijk geweven raster met relatief stevige draden',
+  ['Mesh']:'regelmatige open mazen of kleine zichtbare gaatjes',
+  ['Rubberachtig']:'egaal gevormd oppervlak zonder zichtbare vezels of steken',
+  ['Gevlochten']:'overlappende, ineengevlochten strengen',
+  ['Gladde sweatstof']:'relatief dicht, mat breisel met een gladde buitenkant',
+  ['Piqué met structuur']:'fijn korrel- of honingraatreliëf',
+  ['Zacht geborsteld']:'korte, zachte waas over een nog herkenbaar weefsel',
+  ['Licht doorschijnend']:'licht of de ondergrond is zichtbaar door de stof',
+  ['Fluweelachtig']:'dichte, korte pool met zachte glans die wisselt met kijkrichting'
+};
+
+export function describeMaterialLooks(options){
+  return options.map(look=>({look,visibleCues:materialLookEvidence[look]}));
+}

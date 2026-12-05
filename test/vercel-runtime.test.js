@@ -109,3 +109,33 @@ test('Vercel forwards only the authenticated identity to wardrobe and AI',async(
   },services);
   assert.equal(forbidden.status,403);
 });
+
+test('Vercel material recognition only uses the server key and works without Blob',async t=>{
+  const services={identity:async req=>req.headers.get('cookie')==='signed=A'?{sub:'A',email:'a@example.test'}:null,
+    blobBucket:()=>assert.fail('recognition must not need Blob')};
+  const scan=(cookie,requestOrigin=origin)=>request('/api/runtime?__route=ai/material-look',{
+    method:'POST',headers:{origin:requestOrigin,cookie,'content-type':'application/json','oai-authenticated-user-id':'forged'},
+    body:JSON.stringify({groupId:'shoes',category:'shoes',kind:'Loafers',photo:'data:image/jpeg;base64,/9j/2Q=='})
+  });
+  let calls=0;
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    calls++;
+    assert.equal(options.headers.authorization,'Bearer server-test-key');
+    const payload=JSON.parse(options.body);
+    assert.equal(payload.store,false);
+    assert.deepEqual(payload.text.format.schema.properties.look.enum,
+      ['Glad leerachtig','Suèdeachtig','Lakglans','Canvas of geweven',null]);
+    return Response.json({status:'completed',output:[{content:[{type:'output_text',
+      text:'{"look":"Suèdeachtig","evidence":"Korte matte pool."}'}]}]});
+  });
+  assert.equal((await vercelRequest(scan(''),{OPENAI_API_KEY:'server-test-key'},services)).status,401);
+  assert.equal((await vercelRequest(scan('signed=A','https://other.example'),{OPENAI_API_KEY:'server-test-key'},services)).status,403);
+  assert.equal((await vercelRequest(scan('signed=A'),{OPENAI_API_KEY:'server-test-key',AI_ALLOWED_EMAILS:'other@example.test'},services)).status,403);
+  assert.deepEqual(await (await vercelRequest(scan('signed=A'),{},services)).json(),{error:'ai-unconfigured'});
+  assert.equal(calls,0);
+  const success=await vercelRequest(scan('signed=A'),{OPENAI_API_KEY:'server-test-key'},services);
+  assert.equal(success.status,200);
+  assert.equal(success.headers.get('cache-control'),'private, no-store');
+  assert.deepEqual(await success.json(),{look:'Suèdeachtig',evidence:'Korte matte pool.'});
+  assert.equal(calls,1);
+});

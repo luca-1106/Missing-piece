@@ -934,6 +934,14 @@ async function readPhoto(file,maxSide=420) {
     URL.revokeObjectURL(url);
   }
 }
+const materialPhotoFallback='De foto herkennen lukt nu niet. Probeer een andere foto of ga verder zonder herkenning.';
+const materialPhotoErrors={
+  'ai-unconfigured':'Fotoherkenning is nog niet ingesteld. Kies zelf een optie of ga verder zonder herkenning.',
+  'ai-access':'Fotoherkenning is niet beschikbaar voor dit account.',
+  'invalid-image':'Deze foto kan niet worden gebruikt. Probeer een andere foto.',
+  'image-size':'Deze foto is te groot. Probeer een kleinere foto.',
+  'provider-limit':'Fotoherkenning is tijdelijk niet beschikbaar. Probeer het later opnieuw.'
+};
 async function recognizeMaterial(input){
   const file=input.files?.[0];
   if(!file)return;
@@ -952,19 +960,23 @@ async function recognizeMaterial(input){
     if(controller.signal.aborted)return;
     const response=await fetch('./api/ai/material-look',{method:'POST',headers:{'content-type':'application/json'},
       body:JSON.stringify({photo,groupId:group.id,category:group.cat,kind}),signal:controller.signal});
-    if(!response.ok)throw Error('material-look');
-    const {look}=await response.json();
+    const result=await response.json();
     if(controller.signal.aborted)return;
+    if(!response.ok){
+      status.textContent=Object.hasOwn(materialPhotoErrors,result.error)?materialPhotoErrors[result.error]:materialPhotoFallback;
+      return;
+    }
+    const {look,evidence}=result;
     if(!currentMaterialLooks().includes(look)){
       status.textContent='De structuur is niet duidelijk genoeg. Probeer een scherpere foto of kies zelf.';
       return;
     }
-    status.textContent='Voorgestelde materiaaluitstraling';
+    status.textContent=evidence?'Zichtbare aanwijzing · '+evidence:'Voorgestelde materiaaluitstraling';
     suggestion.dataset.value=look;
     suggestion.textContent='Gebruik '+look;
     suggestion.hidden=false;
   }catch{
-    if(!controller.signal.aborted)status.textContent='De foto herkennen lukt nu niet. Probeer een andere foto of ga verder zonder herkenning.';
+    if(!controller.signal.aborted)status.textContent=materialPhotoFallback;
   }finally{
     if(!controller.signal.aborted)input.value='';
     if(materialPhotoRequest===controller)materialPhotoRequest=null;

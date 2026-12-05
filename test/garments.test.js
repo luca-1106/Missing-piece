@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {materials} from '../dist/catalog.js';
-import {materialLooksFor,unknownMaterialLook} from '../dist/material-looks.js';
+import {materialLooksFor,unknownMaterialLook,describeMaterialLooks} from '../dist/material-looks.js';
 import {groupsFor,typesFor,fitsFor,garmentFromChoices,newGarmentType,rememberGarmentChoices,findGarmentChoice,garmentChoicesForItem,mergeGarmentDetails,customCategoryAvailable,outfitRoles} from '../dist/garments.js';
 
 test('garment options are selected for the wardrobe before showing categories',()=>{
@@ -208,6 +208,7 @@ test('every selectable model has a short material look list and distinctive mode
         assert.ok(options.length>=3&&options.length<=7,kind);
         assert.equal(new Set(options).size,options.length,kind);
         assert.ok(!options.includes(unknownMaterialLook),kind);
+        assert.ok(describeMaterialLooks(options).every(({visibleCues})=>visibleCues?.length>10),kind);
       }
     }
   }

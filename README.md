@@ -14,7 +14,7 @@ Start `python3 -m http.server 4173 --directory dist` en open http://localhost:41
 4. De lijst wordt één plek tegelijk berekend. Na elke keuze telt het aanbevolen item mee voor de volgende posities. De voorbeelden op de kaart gebruiken alleen de echte garderobe en het kandidaat-item. De kaart vermeldt beide maatstaven.
 5. Bij afwijzing verdwijnt het item. De reden verlaagt ook de kans op vergelijkbare suggesties. Afwijzingen blijven voor de garderobe actief totdat de gebruiker ze terugdraait. De voorbeeldgarderobe bewaart haar eigen voorkeuren en feedback.
 
-Het [outfit-handboek](outfit-handboek.md) beschrijft de beoordelingscriteria. Bij iedere aanvraag maakt OpenAI nieuwe kledingvoorstellen met het handboek als systeeminstructie. Budget, materiaal en collectie worden na modeloutput gecontroleerd. De outfitgenerator beoordeelt combinaties met de echte garderobe en rangschikt ze op outfitwinst, stijl, seizoen, feedback en eventuele trends. Fotoherkenning van eigen foto's is nog niet aangesloten. De motor accepteert gedateerde trendsignalen uit `dist/trends.json`, met maximaal zes procent bonus voor een relevante suggestie. De trendbijlage start leeg en een automatische gegevensbron is nog niet aangesloten.
+Het [outfit-handboek](outfit-handboek.md) beschrijft de beoordelingscriteria. Bij iedere aanvraag maakt OpenAI nieuwe kledingvoorstellen met het handboek als systeeminstructie. Budget, materiaal en collectie worden na modeloutput gecontroleerd. De outfitgenerator beoordeelt combinaties met de echte garderobe en rangschikt ze op outfitwinst, stijl, seizoen, feedback en eventuele trends. De motor accepteert gedateerde trendsignalen uit `dist/trends.json`, met maximaal zes procent bonus voor een relevante suggestie. De trendbijlage start leeg en een automatische gegevensbron is nog niet aangesloten.
 
 ## Account en productfoto's
 
@@ -25,6 +25,14 @@ De AI-adviezen komen niet uit de voorbeeldcatalogus. De app genereert een foto b
 Bij het openen van een AI-aanbeveling zoekt OpenAI naar de exacte uitvoering. De server toont alleen directe productpagina's met citeerbaar bewijs, een verifieerbare SKU, een prijs in euro en overeenkomende kledingdetails. Positieve en lege zoekresultaten worden tijdelijk hergebruikt. Een winkel is de bron voor actuele prijs en voorraad per maat.
 
 Stel OpenAI in met een Sites-secret genaamd `OPENAI_API_KEY` of via het afgeschermde eenmalige installatieformulier. Er staat geen API-sleutel in de broncode. De productfoto's en resultaten zijn pas live te testen zodra een geldige OpenAI-sleutel is ingesteld.
+
+## Materiaalherkenning
+
+Bij **Hoe oogt het materiaal? → Weet ik niet** kan een ingelogde gebruiker een close-up maken of uploaden. De browser verkleint de foto tot maximaal 768 pixels op de langste zijde en verstuurt een JPEG naar `POST /api/ai/material-look`. Missing Piece bewaart deze analysefoto niet in de garderobe of in Blob-opslag.
+
+De server controleert inlogstatus, herkomst, bestandsgrootte en JPEG-markeringen. Hij gebruikt dezelfde materiaalopties als de kledingwizard en stuurt per optie zichtbare herkenningspunten mee naar de OpenAI Responses API. GPT-5 mini beoordeelt het beeld. Het antwoord bevat één toegestane optie met een korte zichtbare aanwijzing, of geen resultaat bij twijfel. De gebruiker bevestigt het voorstel of kiest zelf. De vezelsamenstelling op het waslabel blijft een aparte invoer.
+
+Gebruik op Vercel **Settings → Environment Variables** om `OPENAI_API_KEY` toe te voegen aan **Production** en start daarna een nieuwe deployment. Zonder sleutel blijft handmatige invoer beschikbaar. De integratietests simuleren de OpenAI-respons. Voor een controle met het echte model log je in en upload je een scherpe close-up van bijvoorbeeld corduroy.
 
 ## Deployen op Vercel
 

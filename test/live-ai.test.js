@@ -138,24 +138,36 @@ test('material photo analysis authenticates and only returns a look supported by
   t.mock.method(env.BUCKET,'put',async()=>assert.fail('recognition photos must not be stored'));
   const input={groupId:'trousers',category:'bottom',kind:'Corduroybroek',photo:'data:image/jpeg;base64,/9j/2Q=='};
   const path='/api/ai/material-look';
-  let responseLook='Corduroy';
+  let status='completed';
+  let content={type:'output_text',text:'{"look":"Corduroy","evidence":"Regelmatige parallelle ribben."}'};
   let calls=0;
   t.mock.method(globalThis,'fetch',async (url,options)=>{
     calls++;
     assert.match(String(url),/responses$/);
     const payload=JSON.parse(options.body);
     assert.equal(payload.store,false);
+    assert.match(payload.input[0].content,/bewijst geen corduroy zonder zichtbare ribben/);
+    const context=JSON.parse(payload.input[1].content[0].text);
+    assert.deepEqual(context.options[0],{look:'Corduroy',visibleCues:'duidelijke parallelle ribben met verhoogde fluweelachtige pool'});
     assert.equal(payload.input[1].content[1].image_url,input.photo);
     assert.deepEqual(payload.text.format.schema.properties.look.enum,['Corduroy','Geweven met structuur','Glad en mat',null]);
-    return Response.json({output:[{content:[{type:'output_text',text:JSON.stringify({look:responseLook})}]}]});
+    return Response.json({status,output:[{content:[content]}]});
   });
+  const result=async()=>await (await worker.fetch(request(path,input),env)).json();
   assert.equal((await worker.fetch(request(path,input,''),env)).status,401);
+  assert.deepEqual(await (await worker.fetch(request(path,input),{})).json(),{error:'ai-unconfigured'});
   assert.equal((await worker.fetch(request(path,{...input,photo:'https://example.com/image.jpg'}),env)).status,400);
+  assert.equal((await worker.fetch(request(path,{...input,photo:'data:image/jpeg;base64,/9j/AAAA'}),env)).status,400);
   assert.equal(calls,0);
-  assert.deepEqual(await (await worker.fetch(request(path,input),env)).json(),{look:'Corduroy'});
-  responseLook='Suèdeachtig';
-  assert.deepEqual(await (await worker.fetch(request(path,input),env)).json(),{look:null});
-  responseLook=null;
-  assert.deepEqual(await (await worker.fetch(request(path,input),env)).json(),{look:null});
-  assert.equal(calls,3);
+  assert.deepEqual(await result(),{look:'Corduroy',evidence:'Regelmatige parallelle ribben.'});
+  for(const text of ['{"look":"Suèdeachtig","evidence":"Een korte pool."}','{"look":"Corduroy","evidence":null}','{"look":null,"evidence":null}','invalid JSON']){
+    content={type:'output_text',text};
+    assert.deepEqual(await result(),{look:null});
+  }
+  content={type:'refusal',refusal:'Kan de foto niet beoordelen.'};
+  assert.deepEqual(await result(),{look:null});
+  status='incomplete';
+  content={type:'output_text',text:'{"look":"Corduroy","evidence":"Regelmatige parallelle ribben."}'};
+  assert.deepEqual(await result(),{look:null});
+  assert.equal(calls,7);
 });
