@@ -7,7 +7,7 @@ import {googleAuth,identity} from '../server/google-auth.js';
 
 const handbook=readFile(join(process.cwd(),'outfit-handboek.md'),'utf8');
 const shops=readFile(join(process.cwd(),'dist/shop-offers.json'),'utf8');
-const allowed=/^(?:wardrobe|shop|advice|auth\/(?:config|start|callback|logout)|ai\/(?:status|setup)|advice-photo\/a[0-9a-f]{32}|advice-shop\/a[0-9a-f]{32})$/;
+const allowed=/^(?:wardrobe|shop|advice|auth\/(?:config|start|callback|logout)|ai\/(?:status|setup|material-look)|advice-photo\/a[0-9a-f]{32}|advice-shop\/a[0-9a-f]{32})$/;
 
 export async function vercelRequest(request,env=process.env,services={googleAuth,identity,blobBucket}){
   const url=new URL(request.url);

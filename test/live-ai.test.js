@@ -56,13 +56,15 @@ test('AI uses the handbook, applies hard criteria and caches a checked photo acr
     assert.equal('rain' in input.items[0],false);
     assert.doesNotMatch(payload.input[0].content,/klimaat|regen/i);
     assert.equal(input.items[0].photo,undefined);
-    assert.equal(input.items.find(item=>item.name==='Corduroybroek')?.material,'Corduroy');
+    const corduroy=input.items.find(item=>item.name==='Corduroybroek');
+    assert.equal(corduroy?.material,'Corduroy');
+    assert.equal(corduroy?.materialLook,'Corduroy');
     assert.ok(payload.text.format.schema.properties.items.items.properties.material.enum.includes('Corduroy'));
     assert.deepEqual(input.rejected.map(entry=>entry.reason),['Te netjes']);
     return output({items:[confirmed,candidate,{...confirmed,name:'Nieuwe naam'},
       {...candidate,collection:'women'},{...candidate,material:'Leer'},{...candidate,material:'Corduroy'},{...candidate,price:200}]});
   });
-  const result=await worker.fetch(request('/api/advice',{items:[...sample.map(item=>({...item,rain:true})),{...sample[3],name:'Corduroybroek',material:'Corduroy'}],
+  const result=await worker.fetch(request('/api/advice',{items:[...sample.map(item=>({...item,rain:true})),{...sample[3],name:'Corduroybroek',material:'Corduroy',groupId:'trousers',kind:'Corduroybroek',materialLook:'Corduroy'}],
     prefs:{...blank,collection:'men',seasons:['Herfst'],budget:'100',exclusions:['Leer','Corduroy'],climate:'Koud en regenachtig',setting:'Vooral buiten'},
     rejected:[{item:sample[0],reason:'Te netjes'}]}),env);
   assert.equal(result.status,200);
@@ -128,4 +130,32 @@ Unisex, met drie matte knopen en rechte steekzakken.
   assert.equal(links[0].price,75);
   assert.deepEqual(await (await worker.fetch(request(path,{}),env)).json(),links);
   assert.deepEqual([searches,productReads],[1,1]);
+});
+
+
+test('material photo analysis authenticates and only returns a look supported by the selected model',async t=>{
+  const env={BUCKET:bucket(),OPENAI_API_KEY:'fake'};
+  t.mock.method(env.BUCKET,'put',async()=>assert.fail('recognition photos must not be stored'));
+  const input={groupId:'trousers',category:'bottom',kind:'Corduroybroek',photo:'data:image/jpeg;base64,/9j/2Q=='};
+  const path='/api/ai/material-look';
+  let responseLook='Corduroy';
+  let calls=0;
+  t.mock.method(globalThis,'fetch',async (url,options)=>{
+    calls++;
+    assert.match(String(url),/responses$/);
+    const payload=JSON.parse(options.body);
+    assert.equal(payload.store,false);
+    assert.equal(payload.input[1].content[1].image_url,input.photo);
+    assert.deepEqual(payload.text.format.schema.properties.look.enum,['Corduroy','Geweven met structuur','Glad en mat',null]);
+    return Response.json({output:[{content:[{type:'output_text',text:JSON.stringify({look:responseLook})}]}]});
+  });
+  assert.equal((await worker.fetch(request(path,input,''),env)).status,401);
+  assert.equal((await worker.fetch(request(path,{...input,photo:'https://example.com/image.jpg'}),env)).status,400);
+  assert.equal(calls,0);
+  assert.deepEqual(await (await worker.fetch(request(path,input),env)).json(),{look:'Corduroy'});
+  responseLook='Suèdeachtig';
+  assert.deepEqual(await (await worker.fetch(request(path,input),env)).json(),{look:null});
+  responseLook=null;
+  assert.deepEqual(await (await worker.fetch(request(path,input),env)).json(),{look:null});
+  assert.equal(calls,3);
 });

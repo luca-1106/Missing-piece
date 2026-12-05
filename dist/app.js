@@ -1,3 +1,4 @@
+import {materialLooksFor,unknownMaterialLook} from './material-looks.js';
 import {blank,catalog,categories,collections,colors,materials,occasions,sample,seasons,styles} from './catalog.js';
 import {garmentReadiness} from './engine.js';
 import {exactOffers} from './shop.js';
@@ -34,6 +35,7 @@ const aiPhotos=new Map();
 let previousTrigger = null;
 let undoRejected = null;
 let garmentDraft = null;
+let materialPhotoRequest = null;
 let garmentFollowUp = null;
 const state = () => data[data.mode];
 let googleAccount=null;
@@ -459,11 +461,18 @@ function render() {
 }
 
 function showDialog(title,content) {
+  materialPhotoRequest?.abort();
+  materialPhotoRequest=null;
   if(!dialog.open)previousTrigger = document.activeElement;
   dialog.innerHTML = `<div class="dialog-heading"><h2 id="dialog-title">${escape(title)}</h2><button class="close" type="button" data-action="close" aria-label="Sluiten">×</button></div>${content}`;
   if (!dialog.open) dialog.showModal();
 }
-dialog.addEventListener('close',()=>previousTrigger?.focus());
+dialog.addEventListener('close',()=>{
+  if(dialog.open)return;
+  materialPhotoRequest?.abort();
+  materialPhotoRequest=null;
+  previousTrigger?.focus();
+});
 function wardrobeCollection(){
   const profile=state().wardrobeCollection??state().prefs.collection;
   return ['men','women'].includes(profile)?profile:null;
@@ -479,13 +488,13 @@ function startGarment(item){
     root.querySelector('[data-action="add"]')?.focus();
   }
   garmentDraft=item?{...garmentChoicesForItem(item),step:'review',name:item.name,file:null,prior:item,reviewStored:true}:
-    {step:'groupId',name:'',file:null};
+    {step:'groupId',name:'',file:null,materialLook:''};
   if(item&&item.name===draftDetails()?.suggestedName)garmentDraft.name='';
   if(item||wardrobeCollection())renderGarmentStep();
   else garmentProfile();
 }
 const garmentSteps=['groupId','type','fabric','shade','cut','review'];
-const garmentLabels={groupId:'Categorie',type:'Model',fabric:'Stof',shade:'Kleur',cut:'Pasvorm'};
+const garmentLabels={groupId:'Categorie',type:'Model',fabric:'Materiaaluitstraling',shade:'Kleur',cut:'Pasvorm'};
 const draftDetails=()=>garmentFromChoices(garmentDraft,wardrobeCollection(),draftLibrary());
 function draftLibrary(){
   const personal=state().customGarments??{};
@@ -512,6 +521,32 @@ function garmentPicker(values,other,label,form=''){
     </div>${form}
     ${values.length?garmentOptions(values):''}
     <p class="tip" data-garment-no-results role="status" hidden>Geen resultaten. Kies Anders om je eigen keuze toe te voegen.</p>`;
+}
+function currentMaterialLooks(){
+  const group=draftGroup();
+  const kind=garmentDraft.type===newGarmentType?garmentDraft.customType:garmentDraft.type;
+  return materialLooksFor(group?.id,group?.cat,kind);
+}
+function materialLookOptions(draft){
+  const options=currentMaterialLooks().map(label=>button(escape(label),'garment-look','secondary',
+    `data-value="${escape(label)}" aria-pressed="${draft.materialLook===label}"`)).join('');
+  return `<div class="garment-options">${options}${button(unknownMaterialLook,'garment-look-help','secondary')}</div>
+    ${draft.lookHelp?`<div class="callout garment-look-help">
+      ${account.state==='signed'?`<label class="field">Maak een foto van dichtbij
+        <input type="file" name="materialPhoto" accept="image/*" capture="environment"></label>
+        <label class="field">Of kies een bestaande foto<input type="file" name="materialPhoto" accept="image/*"></label>
+        <p>We sturen de foto naar AI voor analyse. Missing Piece slaat hem niet op bij je garderobe.</p>`:
+        '<p>Log in om de materiaaluitstraling met een foto te laten herkennen. Je kunt ook doorgaan zonder foto.</p>'}
+      <p data-look-status role="status" hidden></p>
+      <div class="actions">
+        <button type="button" class="button primary" data-action="garment-look" data-look-suggestion hidden></button>
+        ${button('Ga verder zonder herkenning','garment-look','text-button',`data-value="${unknownMaterialLook}"`)}
+      </div>
+    </div>`:''}
+    <details class="garment-material-label"><summary>Materiaal op het label toevoegen (optioneel)</summary>
+      <label class="field">Materiaal op het label<select name="labelFabric"><option value="">Niet opgegeven</option>
+      ${optionHTML(Object.fromEntries(fabricChoices.filter(([label])=>label!==unknownMaterialLook).map(([label])=>[label,label])),draft.fabric)}</select></label>
+    </details>`;
 }
 function renderGarmentStep(){
   const draft=garmentDraft;
@@ -541,8 +576,8 @@ function renderGarmentStep(){
       break;
     }
     case 'fabric':
-      title='Van welke stof is het?';
-      body=garmentOptions(fabricChoices.map(([label])=>[label,label]));
+      title='Hoe oogt het materiaal?';
+      body=materialLookOptions(draft);
       break;
     case 'shade':
       title=draft.multicolor?'Welke kleur valt het meest op?':'Welke kleur heeft het?';
@@ -561,10 +596,11 @@ function renderGarmentStep(){
       if(!item){draft.step='type';renderGarmentStep();return;}
       const groupLabel=group?.label??garmentGroups.find(entry=>entry.id===item.groupId)?.label??categories[item.cat];
       title=draft.prior?'Kledingstuk bewerken':'Controleer je kledingstuk';
-      const values={groupId:groupLabel,type:item.kind,fabric:item.fabric??item.material,shade:garmentColorLabel(item.shade??item.color,item.multicolor),cut:item.cut||'Overgeslagen'};
+      const values={groupId:groupLabel,type:item.kind,fabric:item.materialLook??(item.fabric||item.material),shade:garmentColorLabel(item.shade??item.color,item.multicolor),cut:item.cut||'Overgeslagen'};
       const fields=Object.entries(garmentLabels).filter(([step])=>step!=='cut'||fitsFor(group,draft.type).length);
       body=`<dl class="garment-summary">${fields.map(([step,label])=>`<div><dt>${label}</dt><dd>${escape(values[step]||'Nog niet gekozen')}</dd>
         ${details?button('Wijzig '+label.toLowerCase(),'garment-edit-detail','text-button',`data-value="${step}"`):''}</div>`).join('')}</dl>
+        ${item.materialLook&&item.fabric?`<p class="tip">Materiaal op het label · ${escape(item.fabric)}</p>`:''}
         ${details?'':button('Kenmerken aanvullen','garment-edit-detail','secondary','data-value="groupId"')}
         <form id="garment-review" class="modal-form">
         <label class="field">Naam van het kledingstuk<input name="name" required maxlength="80" value="${escape(draft.name||details?.suggestedName||draft.prior?.name)}"></label>
@@ -605,7 +641,7 @@ function chooseGarment(value){
   const draft=garmentDraft;
   if(!draft)return;
   if(draft.step==='groupId'&&draft.groupId!==value){
-    draft.type='';draft.customType='';draft.cut='';
+    draft.type='';draft.customType='';draft.cut='';draft.materialLook='';draft.fabric='';draft.lookHelp=false;
   }
   draft[draft.step]=value;
   if(draft.step==='groupId'&&value===newGarmentGroup){
@@ -616,6 +652,9 @@ function chooseGarment(value){
   if(draft.step==='type'){
     const group=draftGroup();
     if(!fitsFor(group,value).some(([label])=>label===draft.cut))draft.cut='';
+    if(draft.materialLook&&draft.materialLook!==unknownMaterialLook&&!currentMaterialLooks().includes(draft.materialLook)){
+      draft.materialLook='';draft.fabric='';
+    }
   }
   if(draft.step==='type'&&value===newGarmentType){
     renderGarmentStep();
@@ -768,6 +807,16 @@ document.addEventListener('click', event => {
       else dialog.close();
       break;
     case 'garment-choice': chooseGarment(target.dataset.value);break;
+    case 'garment-look-help':
+      garmentDraft.lookHelp=true;
+      renderGarmentStep();
+      dialog.querySelector('[name="materialPhoto"]')?.focus();
+      break;
+    case 'garment-look':
+      garmentDraft.materialLook=target.dataset.value;
+      garmentDraft.lookHelp=false;
+      advanceGarment();
+      break;
     case 'garment-multicolor':
     case 'garment-single-color':
       garmentDraft.multicolor=action==='garment-multicolor';
@@ -866,13 +915,13 @@ root.addEventListener('change', event=>{
     if (!form.querySelector('[name="seasons"]:checked')) year.checked=true;
   }
 });
-async function readPhoto(file) {
+async function readPhoto(file,maxSide=420) {
   const url = URL.createObjectURL(file);
   const img = new Image();
   try {
     img.src=url;
     await img.decode();
-    const scale=Math.min(1,420/Math.max(img.naturalWidth,img.naturalHeight));
+    const scale=Math.min(1,maxSide/Math.max(img.naturalWidth,img.naturalHeight));
     const canvas=document.createElement('canvas');
     canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));
     canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
@@ -885,11 +934,49 @@ async function readPhoto(file) {
     URL.revokeObjectURL(url);
   }
 }
+async function recognizeMaterial(input){
+  const file=input.files?.[0];
+  if(!file)return;
+  materialPhotoRequest?.abort();
+  const controller=new AbortController();
+  materialPhotoRequest=controller;
+  const status=dialog.querySelector('[data-look-status]');
+  const suggestion=dialog.querySelector('[data-look-suggestion]');
+  suggestion.hidden=true;
+  status.hidden=false;
+  status.textContent='AI bekijkt de foto…';
+  const group=draftGroup();
+  const kind=garmentDraft.type===newGarmentType?garmentDraft.customType:garmentDraft.type;
+  try{
+    const photo=await readPhoto(file,768);
+    if(controller.signal.aborted)return;
+    const response=await fetch('./api/ai/material-look',{method:'POST',headers:{'content-type':'application/json'},
+      body:JSON.stringify({photo,groupId:group.id,category:group.cat,kind}),signal:controller.signal});
+    if(!response.ok)throw Error('material-look');
+    const {look}=await response.json();
+    if(controller.signal.aborted)return;
+    if(!currentMaterialLooks().includes(look)){
+      status.textContent='De structuur is niet duidelijk genoeg. Probeer een scherpere foto of kies zelf.';
+      return;
+    }
+    status.textContent='Voorgestelde materiaaluitstraling';
+    suggestion.dataset.value=look;
+    suggestion.textContent='Gebruik '+look;
+    suggestion.hidden=false;
+  }catch{
+    if(!controller.signal.aborted)status.textContent='De foto herkennen lukt nu niet. Probeer een andere foto of ga verder zonder herkenning.';
+  }finally{
+    if(!controller.signal.aborted)input.value='';
+    if(materialPhotoRequest===controller)materialPhotoRequest=null;
+  }
+}
 dialog.addEventListener('input',event=>{
   if(garmentDraft&&event.target.matches('#garment-review [name="name"]'))garmentDraft.name=event.target.value;
 });
 dialog.addEventListener('change',event=>{
   if(!garmentDraft)return;
+  if(event.target.name==='labelFabric'){garmentDraft.fabric=event.target.value;return;}
+  if(event.target.name==='materialPhoto'){void recognizeMaterial(event.target);return;}
   if(!event.target.matches('#garment-review [name="photo"]'))return;
   garmentDraft.file=event.target.files?.[0]??null;
   if(garmentDraft.file)garmentDraft.removePhoto=false;
@@ -949,6 +1036,9 @@ document.addEventListener('submit',async event=>{
       .filter(([type])=>type!==newGarmentType),name);
     draft.type=known?.[0]??newGarmentType;
     draft.customType=name;
+    if(draft.materialLook&&draft.materialLook!==unknownMaterialLook&&!currentMaterialLooks().includes(draft.materialLook)){
+      draft.materialLook='';draft.fabric='';
+    }
     if(!fitsFor(draftGroup(),draft.type).some(([label])=>label===draft.cut))draft.cut='';
     advanceGarment();
     return;

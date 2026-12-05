@@ -27,6 +27,11 @@ function colorRating(a,b, expressive) {
   return expressive ? 1.25 : .45;
 }
 
+function visibleMaterial(item){
+  if(item.materialLook==='Weet ik niet')return '';
+  return item.materialLook??item.material;
+}
+
 function outfitQuality(items, context) {
   const {styles, occasions: selected} = context;
   const expressive = styles.some(style => ['Expressief','Streetwear','Vintage'].includes(style));
@@ -47,7 +52,7 @@ function outfitQuality(items, context) {
 
   let shape = silhouette.length === 2 && silhouette.every(i => i.fit === 'Ruim') && !expressive ? -.2 : .25;
   if (layer && styles.includes('Streetwear') && layer.fit === 'Ruim') shape += .3;
-  const texture = new Set(items.map(i => i.material)).size > 1 ? .2 : .05;
+  const texture = new Set(items.map(visibleMaterial).filter(Boolean)).size > 1 ? .2 : .05;
   const fitToStyle = items.reduce((sum,i) => sum + styleAffinity(i,styles),0) / items.length;
   const score = color + shape + texture + 1.4 - formGap*.18 + fitToStyle*.65;
   if (score < 2.75) return null;
@@ -66,8 +71,8 @@ function styleAffinity(i, styles) {
   const traits = {
     'Minimalistisch':neutral.has(i.color) && i.fit !== 'Ruim',
     'Casual':i.form <= 2, 'Smart casual':fitRange(i.form,1,3), 'Zakelijk':i.form >= 3,
-    'Streetwear':i.fit === 'Ruim' || i.material === 'Denim', 'Sportief':i.form <= 1 || i.material === 'Synthetisch',
-    'Outdoor':i.form <= 1, 'Vintage':['Denim','Corduroy','Wol','Suède'].includes(i.material),
+    'Streetwear':i.fit === 'Ruim' || visibleMaterial(i) === 'Denim', 'Sportief':i.form <= 1 || visibleMaterial(i) === 'Synthetisch'||visibleMaterial(i)==='Mesh',
+    'Outdoor':i.form <= 1, 'Vintage':['Denim','Corduroy','Wol','Suède','Suèdeachtig','Kabelgebreid'].includes(visibleMaterial(i)),
     'Expressief':!neutral.has(i.color), 'Formeel':i.form >= 3, 'Bescheiden':i.fit === 'Ruim',
     'Ceremonieel':i.form >= 3
   };

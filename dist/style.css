@@ -175,3 +175,6 @@ input[type=checkbox],input[type=radio]{accent-color:var(--wine)}
 #garment-custom-group .button,#garment-custom .button{justify-self:start}
 .garment-follow-up{margin-bottom:1rem}
 dialog [data-action="garment-multicolor"],dialog [data-action="garment-single-color"]{margin-bottom:.75rem}
+.garment-look-help,.garment-material-label{margin-bottom:1rem}
+.garment-look-help .field,.garment-material-label .field{margin-block:.65rem}
+.garment-look-help [role=status]{min-height:1.3em}

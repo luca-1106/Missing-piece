@@ -1,4 +1,5 @@
 import {isEverydayGarment} from './garment-scope.js';
+import {materialLooksFor,unknownMaterialLook} from './material-looks.js';
 
 const tops=[['Slim fit','Aansluitend'],['Regular fit','Recht'],['Relaxed fit','Ruim'],['Oversized','Ruim']];
 const bottoms=[['Skinny','Aansluitend'],['Slim fit','Aansluitend'],['Straight leg','Recht'],['Tapered','Recht'],['Wide leg','Ruim'],['Relaxed fit','Ruim'],['Flared','Recht']];
@@ -152,23 +153,27 @@ export function garmentFromChoices(draft,collection,library={}){
   const type=typesFor(group,collection,library).find(entry=>entry[0]===draft.type);
   const fabric=fabricChoices.find(entry=>entry[0]===draft.fabric);
   const color=colorChoices.find(entry=>entry[0]===draft.shade);
-  if(!type||!fabric||!color)return null;
+  if(!type||!color||(!draft.materialLook&&(draft.materialLook!==undefined||!fabric)))return null;
   const cut=fitsFor(group,draft.type).find(entry=>entry[0]===draft.cut);
   if(draft.cut&&!cut)return null;
   const kind=type[0]===newGarmentType?customLabel(draft.customType):type[0];
   if(type[0]===newGarmentType&&!customModelAvailable(kind,collection))return null;
+  const {materialLook}=draft;
+  if(materialLook&&materialLook!==unknownMaterialLook&&!materialLooksFor(group.id,group.cat,kind).includes(materialLook))return null;
   const multicolor=draft.multicolor===true;
-  const nameParts=[kind,garmentColorLabel(color[0],multicolor),...(['Weet ik niet','Anders'].includes(fabric[0])?[]:[fabric[0]]),...(cut?[cut[0]]:[])];
+  const materialName=materialLook&&materialLook!==unknownMaterialLook?materialLook:fabric?.[0];
+  const nameParts=[kind,garmentColorLabel(color[0],multicolor),...(!materialName||[unknownMaterialLook,'Anders'].includes(materialName)?[]:[materialName]),...(cut?[cut[0]]:[])];
   const suggestedName=nameParts.reduce((name,part)=>name.length+part.length+3<=80?(name?name+' · ':'')+part:name,'');
-  const warmth=type[1]===1&&['Linnen','Zijde'].includes(fabric[1])&&['top','bottom','dress'].includes(group.cat)?0:type[1];
-  return {suggestedName,cat:group.cat,wardrobeOnly:group.wardrobeOnly===true,groupId:group.id,kind,fabric:fabric[0],shade:color[0],multicolor,
-    cut:cut?.[0]??'',material:fabric[1],color:color[1],fit:cut?.[1]??defaultFitFor(type[0]),warmth,form:type[2]};
+  const warmth=type[1]===1&&['Linnen','Zijde'].includes(fabric?.[1])&&['top','bottom','dress'].includes(group.cat)?0:type[1];
+  return {suggestedName,cat:group.cat,wardrobeOnly:group.wardrobeOnly===true,groupId:group.id,kind,fabric:fabric?.[0]??'',...(materialLook?{materialLook}:{}),shade:color[0],multicolor,
+    cut:cut?.[0]??'',material:fabric?.[1]??'Anders',color:color[1],fit:cut?.[1]??defaultFitFor(type[0]),warmth,form:type[2]};
 }
 
 
 export function garmentChoicesForItem(item){
   return {
     groupId:item.groupId??'',type:item.kind??'',cut:item.cut??'',multicolor:item.multicolor===true,
+    materialLook:item.materialLook,
     fabric:item.fabric??fabricChoices.find(([label])=>label===item.material)?.[0]??'',
     shade:item.shade??colorChoices.find(([,color])=>color===item.color)?.[0]??''
   };

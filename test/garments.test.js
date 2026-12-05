@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {materials} from '../dist/catalog.js';
+import {materialLooksFor,unknownMaterialLook} from '../dist/material-looks.js';
 import {groupsFor,typesFor,fitsFor,garmentFromChoices,newGarmentType,rememberGarmentChoices,findGarmentChoice,garmentChoicesForItem,mergeGarmentDetails,customCategoryAvailable,outfitRoles} from '../dist/garments.js';
 
 test('garment options are selected for the wardrobe before showing categories',()=>{
@@ -196,4 +197,37 @@ test('corduroy is a selectable fabric and an independent advice material',()=>{
     assert.match(item.suggestedName,/Corduroy$/);
     assert.equal(garmentChoicesForItem(item).fabric,'Corduroy');
   }
+});
+
+
+test('every selectable model has a short material look list and distinctive models get their own options',()=>{
+  for(const collection of ['men','women']){
+    for(const group of groupsFor(collection)){
+      for(const [kind] of typesFor(group,collection)){
+        const options=materialLooksFor(group.id,group.cat,kind);
+        assert.ok(options.length>=3&&options.length<=7,kind);
+        assert.equal(new Set(options).size,options.length,kind);
+        assert.ok(!options.includes(unknownMaterialLook),kind);
+      }
+    }
+  }
+  assert.equal(materialLooksFor('trousers','bottom','Corduroybroek')[0],'Corduroy');
+  assert.equal(materialLooksFor('shirt','top','Linnen overhemd')[0],'Linnenlook');
+  assert.equal(materialLooksFor('knit','top','Kabeltrui')[0],'Kabelgebreid');
+  assert.ok(!materialLooksFor('shoes','shoes','Loafers').includes('Mesh'));
+  assert.ok(materialLooksFor('shoes','shoes','Sneakers').includes('Mesh'));
+  assert.deepEqual(materialLooksFor('custom-1','bottom','Eigen model'),materialLooksFor('trousers','bottom'));
+});
+
+test('a visual look and a label are stored independently, and an unknown look is valid',()=>{
+  const draft={groupId:'knit',type:'Trui met ronde hals',shade:'Ecru',materialLook:'Fijngebreid'};
+  const wool=garmentFromChoices({...draft,fabric:'Wol'},'men');
+  const polyester=garmentFromChoices({...draft,fabric:'Polyester'},'men');
+  assert.equal(wool.suggestedName,polyester.suggestedName);
+  assert.equal(wool.material,'Wol');
+  assert.equal(polyester.material,'Synthetisch');
+  assert.equal(garmentFromChoices(draft,'men').material,'Anders');
+  assert.equal(garmentChoicesForItem(polyester).materialLook,'Fijngebreid');
+  assert.equal(garmentFromChoices({...draft,materialLook:unknownMaterialLook},'men').materialLook,unknownMaterialLook);
+  assert.equal(garmentFromChoices({...draft,materialLook:'Lakglans'},'men'),null);
 });
