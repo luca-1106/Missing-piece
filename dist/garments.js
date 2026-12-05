@@ -139,3 +139,24 @@ export function garmentFromChoices(draft,collection,library={}){
   return {suggestedName,cat:group.cat,wardrobeOnly:group.wardrobeOnly===true,groupId:group.id,kind,fabric:fabric[0],shade:color[0],
     cut:cut?.[0]??'',material:fabric[1],color:color[1],fit:cut?.[1]??defaultFitFor(type[0]),warmth,form:type[2]};
 }
+
+
+export function garmentChoicesForItem(item){
+  return {
+    groupId:item.groupId??'',type:item.kind??'',cut:item.cut??'',
+    fabric:item.fabric??fabricChoices.find(([label])=>label===item.material)?.[0]??'',
+    shade:item.shade??colorChoices.find(([,color])=>color===item.color)?.[0]??''
+  };
+}
+
+export function mergeGarmentDetails(prior,details){
+  if(!details)return prior;
+  const {suggestedName,...item}=details;
+  if(!prior)return item;
+  const sameModel=prior.groupId===item.groupId&&prior.kind===item.kind&&prior.cat===item.cat;
+  return {...prior,...item,
+    ...(sameModel?{form:prior.form}:{}),
+    ...(sameModel&&prior.fabric===item.fabric?{warmth:prior.warmth}:{}),
+    ...(sameModel&&prior.cut===item.cut?{fit:prior.fit}:{})
+  };
+}

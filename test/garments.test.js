@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {groupsFor,typesFor,fitsFor,garmentFromChoices,newGarmentType,rememberGarmentChoices,findGarmentChoice} from '../dist/garments.js';
+import {groupsFor,typesFor,fitsFor,garmentFromChoices,newGarmentType,rememberGarmentChoices,findGarmentChoice,garmentChoicesForItem,mergeGarmentDetails} from '../dist/garments.js';
 
 test('garment options are selected for the wardrobe before showing categories',()=>{
   assert.deepEqual(groupsFor('all'),[]);
@@ -100,4 +100,30 @@ test('daily outfits retain casual models and omit sportswear, swimwear and costu
     assert.equal(findGarmentChoice(choices,excluded),undefined);
   }
   assert.equal(garmentFromChoices({groupId:'other',type:newGarmentType,customType:' Verkleedkostuum ',fabric:'Katoen',shade:'Zwart'},'women'),null);
+});
+
+
+test('editing round-trips the exact garment choices and preserves independent metadata',()=>{
+  const details=garmentFromChoices({groupId:'knit',type:'Fijngebreide trui',fabric:'Kasjmier',shade:'Ecru',cut:'Relaxed fit'},'men');
+  const prior={...mergeGarmentDetails(null,details),id:'old',name:'Mijn trui',photo:'image',styles:['Casual'],warmth:1,form:3};
+  const choices=garmentChoicesForItem(prior);
+  assert.deepEqual(mergeGarmentDetails(prior,garmentFromChoices(choices,'men')),prior);
+  const updated=mergeGarmentDetails(prior,garmentFromChoices({...choices,fabric:'Linnen',shade:'Antraciet',cut:'Slim fit'},'men'));
+  assert.equal(updated.fabric,'Linnen');
+  assert.equal(updated.shade,'Antraciet');
+  assert.equal(updated.fit,'Aansluitend');
+  assert.equal(updated.form,3);
+  assert.equal(updated.id,'old');
+  assert.equal(updated.photo,'image');
+  assert.deepEqual(updated.styles,['Casual']);
+});
+
+test('legacy clothing retains its record and can be classified using the shared choices',()=>{
+  const legacy={id:'legacy',name:'Mijn schoenen',cat:'shoes',color:'bruin',material:'Leer',fit:'Ruim',warmth:0,form:2};
+  assert.deepEqual(mergeGarmentDetails(legacy,null),legacy);
+  const details=garmentFromChoices({...garmentChoicesForItem(legacy),groupId:'shoes',type:'Loafers',shade:'Cognac'},'men');
+  const item=mergeGarmentDetails(legacy,details);
+  assert.equal(item.fit,'Recht');
+  assert.equal(item.kind,'Loafers');
+  assert.equal(item.shade,'Cognac');
 });

@@ -163,4 +163,3 @@ input[type=checkbox],input[type=radio]{accent-color:var(--wine)}
 .garment-options [aria-pressed=true]{border-color:var(--ink);font-weight:700}
 #garment-review .field{margin-block:1rem}
 @media(max-width:350px){.garment-options{grid-template-columns:1fr}}
-.edit-cut-field{display:contents}
