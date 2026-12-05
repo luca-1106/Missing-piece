@@ -18,7 +18,7 @@ export const garmentGroups=[
     ['Chelsea boots',1,2],['Wandelschoenen',2,0],['Sandalen',0,1],['Slippers',0,0],
     ['Pumps',1,4,'women'],['Ballerina’s',1,2,'women'],['Muiltjes',0,2],['Espadrilles',0,1],['Clogs',1,1],['Bootschoenen',1,2],['Derby’s',1,3],['Oxfords',1,4],['Monk straps',1,3],['Chukka boots',1,2],['Hardloopschoenen',1,0],['Haksandalen',0,3,'women'],['Overknee-laarzen',2,3,'women']]},
   {id:'trousers',label:'Broek',cat:'bottom',fits:bottoms,types:[
-    ['Chino',1,2,null,'trouserCuts'],['Pantalon',1,3,null,'trouserCuts'],['Jeans',1,1],['Joggingbroek',1,0,null,'trouserCuts'],['Cargobroek',1,1,null,'trouserCuts'],
+    ['Jeans',1,1],['Chino',1,2,null,'trouserCuts'],['Pantalon',1,3,null,'trouserCuts'],['Joggingbroek',1,0,null,'trouserCuts'],['Cargobroek',1,1,null,'trouserCuts'],
     ['Linnen broek',0,2,null,'trouserCuts'],['Korte broek',0,1,null,'shortCuts'],['Bermuda',0,2,null,'shortCuts'],['Legging',0,0,null,'none'],['Corduroybroek',2,2],['Culotte',1,2,'women','none'],['Palazzobroek',1,2,'women','none'],['Fietsbroek',0,0,null,'none'],['Trainingsbroek',1,0,null,'trouserCuts']]},
   {id:'tee',label:'T-shirt of top',cat:'top',fits:tops,types:[
     ['T-shirt met ronde hals',0,1],['T-shirt met V-hals',0,1],['Longsleeve',1,1],['Tanktop',0,1],

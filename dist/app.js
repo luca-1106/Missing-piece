@@ -487,6 +487,17 @@ function garmentOptions(values){
   return `<div class="garment-options">${values.map(([value,label])=>button(escape(label),'garment-choice','secondary',
     `data-value="${escape(value)}"${garmentDraft[garmentDraft.step]===value?' aria-pressed="true"':''}`)).join('')}</div>`;
 }
+const outfitRoles={top:'Als bovenstuk',bottom:'Als broek of rok',dress:'Als jurk, jumpsuit of set',
+  shoes:'Als schoenen',layer:'Als jas of extra laag',accessory:'Als accessoire'};
+const searchableGarmentLabel=value=>value.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase().trim();
+function garmentPicker(values,other,label,form=''){
+  return `<div class="garment-picker">
+    ${values.length>=10?`<label class="field">Zoek ${label}<input type="search" data-garment-search></label>`:''}
+    ${button('Anders','garment-choice','secondary',`data-value="${other}"`)}
+    </div>${form}
+    ${values.length?garmentOptions(values):''}
+    <p class="tip" data-garment-no-results role="status" hidden>Geen resultaten. Kies Anders om je eigen keuze toe te voegen.</p>`;
+}
 function renderGarmentStep(){
   const draft=garmentDraft;
   const collection=wardrobeCollection();
@@ -496,21 +507,24 @@ function renderGarmentStep(){
   const number=steps.indexOf(draft.step)+1;
   let title,body;
   switch(draft.step){
-    case 'groupId':
+    case 'groupId': {
       title='Wat voor kledingstuk voeg je toe?';
-      body=garmentOptions([...groupsFor(collection,state().customGarments).map(({id,label})=>[id,label]),[newGarmentGroup,'Anders']]);
-      if(draft.groupId===newGarmentGroup)body+=`<form id="garment-custom-group" class="modal-form">
-        <label class="field">Naam van de categorie<input name="categoryName" maxlength="40" required value="${escape(draft.customGroup?.label)}" placeholder="Bijv. Danskleding"></label>
-        <label class="field">Welke plek heeft het in je outfit?<select name="outfitCategory" required><option value="">Kies de plek in een outfit</option>${optionHTML(categories,draft.customGroup?.cat)}</select></label>
-        <button class="button primary" type="submit">Verder</button></form>`;
+      const form=draft.groupId===newGarmentGroup?`<form id="garment-custom-group" class="modal-form">
+        <label class="field">Naam van de categorie<input name="categoryName" maxlength="40" required value="${escape(draft.customGroup?.label)}" placeholder="Bijv. Traditionele kleding"></label>
+        <label class="field">Hoe draag je dit kledingstuk?<select name="outfitCategory" required><option value="">Maak een keuze</option>${optionHTML(outfitRoles,draft.customGroup?.cat)}</select></label>
+        <button class="button primary" type="submit">Verder</button></form>`:'';
+      body=garmentPicker(groupsFor(collection,state().customGarments).map(({id,label})=>[id,label]),newGarmentGroup,'een categorie',form);
       break;
-    case 'type':
+    }
+    case 'type': {
       title='Welk model is het?';
-      body=garmentOptions(typesFor(group,collection,draftLibrary()).map(([label])=>[label,label===newGarmentType?'Anders':label]));
-      if(draft.type===newGarmentType)body+=`<form id="garment-custom" class="modal-form">
+      const form=draft.type===newGarmentType?`<form id="garment-custom" class="modal-form">
         <label class="field">Naam van het model<input name="customType" maxlength="40" required value="${escape(draft.customType)}" placeholder="Bijv. kimono"></label>
-        <button class="button primary" type="submit">Verder</button></form>`;
+        <button class="button primary" type="submit">Verder</button></form>`:'';
+      const values=typesFor(group,collection,draftLibrary()).filter(([label])=>label!==newGarmentType).map(([label])=>[label,label]);
+      body=values.length?garmentPicker(values,newGarmentType,'een model',form):form;
       break;
+    }
     case 'fabric':
       title='Van welke stof is het?';
       body=garmentOptions(fabricChoices.map(([label])=>[label,label]));
@@ -852,7 +866,16 @@ dialog.addEventListener('change',event=>{
 });
 
 dialog.addEventListener('input',event=>{
-  if(['categoryName','customType'].includes(event.target.name))event.target.setCustomValidity('');
+  const field=event.target;
+  if(['categoryName','customType'].includes(field.name))field.setCustomValidity('');
+  if(!field.matches('[data-garment-search]'))return;
+  const terms=searchableGarmentLabel(field.value).split(/\s+/);
+  const choices=[...dialog.querySelectorAll('.garment-options button')];
+  for(const choice of choices){
+    const label=searchableGarmentLabel(choice.textContent);
+    choice.hidden=!terms.every(term=>label.includes(term));
+  }
+  dialog.querySelector('[data-garment-no-results]').hidden=choices.some(choice=>!choice.hidden);
 });
 
 document.addEventListener('submit',async event=>{

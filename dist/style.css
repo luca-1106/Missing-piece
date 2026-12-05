@@ -169,3 +169,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--wine)}
 .garment-summary dd{grid-row:2;margin:0;overflow-wrap:anywhere}
 .garment-summary button{grid-column:2;grid-row:1 / 3;text-align:right}
 #garment-photo-controls p{margin-bottom:0;overflow-wrap:anywhere}
+.garment-picker{display:flex;align-items:end;gap:.65rem;margin-bottom:.75rem}
+.garment-picker .field{flex:1;min-width:0}
+#garment-custom-group,#garment-custom{display:grid;gap:.65rem;margin-bottom:1rem}
+#garment-custom-group .button,#garment-custom .button{justify-self:start}
