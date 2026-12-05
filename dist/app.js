@@ -82,13 +82,13 @@ function accountStatus() {
 }
 function drawAccount() {
   const active = account.state==='signed';
-  const warning = account.conflict || account.state==='unavailable' || (active && account.pending && !account.saving);
+  const warning = account.conflict || account.state==='unavailable' || (active && account.pending);
   document.querySelector('#account-control').textContent=active?'Mijn account':'Inloggen';
   accountMessage.hidden=!warning;
   accountMessage.className=warning?'callout account-message':'';
-  accountMessage.innerHTML=warning?escape(accountStatus())+' '+button(
+  accountMessage.innerHTML=warning?escape(accountStatus())+(account.saving?'':' '+button(
     account.conflict?'Bekijk herstelopties':'Probeer opnieuw',
-    account.conflict?'account':account.state==='unavailable'?'reload-account':'retry-account','text-button'):'';
+    account.conflict?'account':account.state==='unavailable'?'reload-account':'retry-account','text-button')):'';
   const text = document.querySelector('#account-status');
   if(text) text.textContent=accountStatus();
 }
@@ -133,6 +133,7 @@ async function flushAccount() {
   try {
     while(account.pending){
       const writing=account.pending;
+      const message=account.pendingMessage;
       const response=await fetch('./api/wardrobe',{method:'PUT',credentials:'same-origin',
         headers:{'content-type':'application/json','if-match':account.tag},body:writing});
       if(response.status===409){account.conflict=true;break;}
@@ -145,7 +146,11 @@ async function flushAccount() {
       if(!tag)throw Error('revision');
       account.tag=tag;
       account.hasRemote=true;
-      if(account.pending===writing)account.pending=null;
+      if(account.pending===writing){
+        account.pending=null;
+        account.pendingMessage='';
+        if(message)notify(message);
+      }
     }
   }catch{
     // Keep the latest snapshot available for a retry.
@@ -154,14 +159,17 @@ async function flushAccount() {
     drawAccount();
   }
 }
-function save() {
+function save(message) {
   if(data.mode==='own'&&account.state==='signed'){
     account.pending=JSON.stringify(data.own);
+    if(message)account.pendingMessage=message;
     void flushAccount();
     return true;
   }
   if(data.mode==='own'&&account.state==='local')localWardrobe=data.own;
-  return writeBrowser();
+  const saved=writeBrowser();
+  if(saved&&message)notify(message);
+  return saved;
 }
 function accountDialog() {
   const active=account.state==='signed';
@@ -455,10 +463,13 @@ function garmentProfile(){
 function startGarment(item){
   garmentDraft=item?{...garmentChoicesForItem(item),step:'review',name:item.name,file:null,prior:item,reviewStored:true}:
     {step:'groupId',name:'',file:null};
+  if(item&&item.name===draftDetails()?.suggestedName)garmentDraft.name='';
   if(item||wardrobeCollection())renderGarmentStep();
   else garmentProfile();
 }
 const garmentSteps=['groupId','type','fabric','shade','cut','review'];
+const garmentLabels={groupId:'Categorie',type:'Model',fabric:'Stof',shade:'Kleur',cut:'Pasvorm'};
+const draftDetails=()=>garmentFromChoices(garmentDraft,wardrobeCollection(),draftLibrary());
 function draftLibrary(){
   const personal=state().customGarments??{};
   const group=garmentDraft?.customGroup;
@@ -513,19 +524,21 @@ function renderGarmentStep(){
       body=garmentOptions([...fitsFor(group,draft.type).map(([label])=>[label,label]),['','Pasvorm overslaan']]);
       break;
     case 'review':{
-      const details=garmentFromChoices(draft,collection,draftLibrary());
+      const details=draftDetails();
       const item=draft.reviewStored?draft.prior:details;
       if(!item){draft.step='type';renderGarmentStep();return;}
       const groupLabel=group?.label??garmentGroups.find(entry=>entry.id===item.groupId)?.label??categories[item.cat];
       title=draft.prior?'Kledingstuk bewerken':'Controleer je kledingstuk';
-      body=`<p class="panel-intro">${escape([groupLabel,item.kind,item.fabric??item.material,item.shade??item.color,item.cut].filter(Boolean).join(' · '))}</p>
-        ${draft.prior?button('Kenmerken aanpassen','garment-edit-details','secondary'):''}
+      const values={groupId:groupLabel,type:item.kind,fabric:item.fabric??item.material,shade:item.shade??item.color,cut:item.cut||'Overgeslagen'};
+      const fields=Object.entries(garmentLabels).filter(([step])=>step!=='cut'||fitsFor(group,draft.type).length);
+      body=`<dl class="garment-summary">${fields.map(([step,label])=>`<div><dt>${label}</dt><dd>${escape(values[step]||'Nog niet gekozen')}</dd>
+        ${details?button('Wijzig '+label.toLowerCase(),'garment-edit-detail','text-button',`data-value="${step}"`):''}</div>`).join('')}</dl>
+        ${details?'':button('Kenmerken aanvullen','garment-edit-detail','secondary','data-value="groupId"')}
         <form id="garment-review" class="modal-form">
-        <label class="field">Naam van het kledingstuk<input name="name" required maxlength="80" value="${escape(draft.name||details?.suggestedName)}"></label>
+        <label class="field">Naam van het kledingstuk<input name="name" required maxlength="80" value="${escape(draft.name||details?.suggestedName||draft.prior?.name)}"></label>
         ${draft.prior?'':'<p class="tip">Deze naam is gebaseerd op je keuzes. Pas hem aan als je wilt.</p>'}
         <label class="field">Foto (optioneel)<input type="file" name="photo" accept="image/*"></label>
-        <p class="tip" id="garment-filename">${escape(draft.file?.name??'')}</p>
-        ${draft.prior?.photo?`<label class="reason"><input type="checkbox" name="removePhoto"${draft.removePhoto?' checked':''}>Huidige foto verwijderen</label>`:''}
+        <div id="garment-photo-controls">${garmentPhotoControls(draft)}</div>
         <div class="actions"><button class="button primary" type="submit">${draft.prior?'Wijzigingen opslaan':'Voeg toe aan mijn garderobe'}</button>
         ${draft.prior?button('Verwijder dit item','remove','text-button',`data-id="${escape(draft.prior.id)}"`):''}</div>
         <p role="alert" class="form-error" id="item-error" hidden></p>
@@ -533,11 +546,28 @@ function renderGarmentStep(){
       break;
     }
   }
-  showDialog(title,`${draft.reviewStored?'':`<p class="garment-progress">Stap ${number} van ${steps.length}</p>`}${body}
-    ${number>1&&!draft.reviewStored?button('Vorige stap','garment-back','text-button'):''}`);
+  showDialog(title,`${draft.reviewStored||draft.adjustment?'':`<p class="garment-progress">Stap ${number} van ${steps.length}</p>`}${body}
+    ${draft.adjustment?button('Annuleer wijziging','garment-cancel-detail','text-button'):number>1&&!draft.reviewStored?button('Vorige stap','garment-back','text-button'):''}`);
   const heading=dialog.querySelector('#dialog-title');
   heading.tabIndex=-1;
   heading.focus();
+}
+function garmentPhotoControls(draft){
+  if(draft.file||(!draft.removePhoto&&draft.prior?.photo)){
+    return `<p class="tip">${escape(draft.file?.name??'Huidige foto')}</p>${button('Foto verwijderen','garment-remove-photo','text-button')}`;
+  }
+  return draft.removePhoto&&draft.prior?.photo?button('Huidige foto behouden','garment-restore-photo','text-button'):'';
+}
+function advanceGarment(){
+  const draft=garmentDraft;
+  if(draft.adjustment&&draftDetails()){
+    draft.adjustment=null;
+    draft.step='review';
+  }else{
+    const steps=draftSteps();
+    draft.step=steps[steps.indexOf(draft.step)+1];
+  }
+  renderGarmentStep();
 }
 function chooseGarment(value){
   const draft=garmentDraft;
@@ -560,9 +590,7 @@ function chooseGarment(value){
     dialog.querySelector('[name="customType"]').focus();
     return;
   }
-  const steps=draftSteps();
-  draft.step=steps[steps.indexOf(draft.step)+1];
-  renderGarmentStep();
+  advanceGarment();
 }
 async function saveGarment(form,fields){
   const draft=garmentDraft;
@@ -574,15 +602,17 @@ async function saveGarment(form,fields){
   if(!name||!item||(!draft.reviewStored&&!details)){error.textContent='Controleer de naam en de gekozen kenmerken.';error.hidden=false;return;}
   const submit=form.querySelector('[type=submit]');
   submit.disabled=true;
+  error.hidden=true;
+  const {file,removePhoto}=draft;
   try{
-    const photo=draft.file?await readPhoto(draft.file):draft.removePhoto?'':draft.prior?.photo??'';
-    if(garmentDraft!==draft||!form.isConnected||!dialog.open||wardrobe!==state())return;
+    const photo=file?await readPhoto(file):removePhoto?'':draft.prior?.photo??'';
+    if(garmentDraft!==draft||draft.file!==file||draft.removePhoto!==removePhoto||!form.isConnected||!dialog.open||wardrobe!==state())return;
     if(details)wardrobe.customGarments=rememberGarmentChoices(wardrobe.customGarments,draft,item);
     const saved={...item,id:draft.prior?.id??crypto.randomUUID(),name,photo,styles:item.styles??[]};
     wardrobe.items=draft.prior?wardrobe.items.map(entry=>entry.id===saved.id?saved:entry):[...wardrobe.items,saved];
     garmentDraft=null;
     dialog.close();
-    if(save())notify(draft.prior?'Kledingstuk bijgewerkt.':'Toegevoegd aan je garderobe.');
+    save(draft.prior?'Kledingstuk bijgewerkt.':'Toegevoegd aan je garderobe.');
     render();
     root.querySelector('h2')?.focus({preventScroll:true});
   }catch{
@@ -710,13 +740,30 @@ document.addEventListener('click', event => {
       if(item)startGarment(item);
       break;
     }
-    case 'garment-edit-details':
+    case 'garment-edit-detail':
       if(garmentDraft){
+        garmentDraft.adjustment={...garmentDraft};
         garmentDraft.reviewStored=false;
-        garmentDraft.step='groupId';
+        garmentDraft.step=target.dataset.value;
         if(wardrobeCollection())renderGarmentStep();
         else garmentProfile();
       }
+      break;
+    case 'garment-cancel-detail':
+      garmentDraft=garmentDraft.adjustment;
+      renderGarmentStep();
+      break;
+    case 'garment-remove-photo':
+      garmentDraft.file=null;
+      garmentDraft.removePhoto=true;
+      dialog.querySelector('[name="photo"]').value='';
+      dialog.querySelector('#garment-photo-controls').innerHTML=garmentPhotoControls(garmentDraft);
+      dialog.querySelector('[name="photo"]').focus();
+      break;
+    case 'garment-restore-photo':
+      garmentDraft.removePhoto=false;
+      dialog.querySelector('#garment-photo-controls').innerHTML=garmentPhotoControls(garmentDraft);
+      dialog.querySelector('[name="photo"]').focus();
       break;
     case 'own': data.mode='own';writeBrowser();navigate('garderobe');break;
     case 'demo': data.mode='demo';writeBrowser();navigate('voorkeuren');break;
@@ -798,10 +845,10 @@ dialog.addEventListener('input',event=>{
 });
 dialog.addEventListener('change',event=>{
   if(!garmentDraft)return;
-  if(event.target.matches('#garment-review [name="removePhoto"]'))garmentDraft.removePhoto=event.target.checked;
   if(!event.target.matches('#garment-review [name="photo"]'))return;
   garmentDraft.file=event.target.files?.[0]??null;
-  dialog.querySelector('#garment-filename').textContent=garmentDraft.file?.name??'';
+  if(garmentDraft.file)garmentDraft.removePhoto=false;
+  dialog.querySelector('#garment-photo-controls').innerHTML=garmentPhotoControls(garmentDraft);
 });
 
 dialog.addEventListener('input',event=>{
@@ -849,8 +896,7 @@ document.addEventListener('submit',async event=>{
     draft.type=known?.[0]??newGarmentType;
     draft.customType=name;
     if(!fitsFor(draftGroup(),draft.type).some(([label])=>label===draft.cut))draft.cut='';
-    draft.step='fabric';
-    renderGarmentStep();
+    advanceGarment();
     return;
   }
   if(form.id==='garment-review'){await saveGarment(form,f);return;}

@@ -163,3 +163,9 @@ input[type=checkbox],input[type=radio]{accent-color:var(--wine)}
 .garment-options [aria-pressed=true]{border-color:var(--ink);font-weight:700}
 #garment-review .field{margin-block:1rem}
 @media(max-width:350px){.garment-options{grid-template-columns:1fr}}
+.garment-summary{margin:0 0 1rem}
+.garment-summary>div{display:grid;grid-template-columns: minmax(0,1fr) auto;align-items:center;gap:0 .5rem;border-bottom:1px solid var(--line);padding:.45rem 0}
+.garment-summary dt{font-size:.875rem;color:var(--muted)}
+.garment-summary dd{grid-row:2;margin:0;overflow-wrap:anywhere}
+.garment-summary button{grid-column:2;grid-row:1 / 3;text-align:right}
+#garment-photo-controls p{margin-bottom:0;overflow-wrap:anywhere}
