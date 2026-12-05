@@ -11,7 +11,7 @@ const rangeDistance = (x, [min,max]) => Math.max(min-x, x-max, 0);
 const alphabetic = (a,b) => a.localeCompare(b,'nl');
 
 export function garmentReadiness(items) {
-  const has = key => items.some(item => item.cat === key);
+  const has = key => items.some(item => !item.wardrobeOnly&&item.cat === key);
   return [
     ...(!has('shoes') ? ['schoenen'] : []),
     ...(!has('dress') && !has('top') ? ['een bovenstuk'] : []),
@@ -183,6 +183,7 @@ function assess(candidate, current, baseline, prefs, target, feedback, trendSign
 }
 
 export function recommendations(items, prefs, feedback = {}, trendSignals = [], poolOfItems = catalog) {
+  items=items.filter(item=>!item.wardrobeOnly).map(item=>item.cat==='shoes'&&item.fit!=='Recht'?{...item,fit:'Recht'}:item);
   if (garmentReadiness(items).length) return {rows:[],baseline:0};
   const target = prefs.seasons.includes('Hele jaar') ? seasons : prefs.seasons;
   const budget = prefs.budget === '' ? Infinity : Number(prefs.budget);
