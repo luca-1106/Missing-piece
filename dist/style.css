@@ -157,3 +157,9 @@ input[type=checkbox],input[type=radio]{accent-color:var(--wine)}
 .shop-photo{display:block;width:100%;height:min(270px,46vw);object-fit:contain;background:#f1eae2;border-radius:8px}
 .photo-frame.shop-photo{display:grid}
 .rec-detail{margin-top:5px}
+.garment-progress{font-size:.875rem;margin:0 0 1rem}
+.garment-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;margin-bottom:.75rem}
+.garment-options .button{width:100%;height:auto;text-align:left;justify-content:flex-start;overflow-wrap:anywhere;white-space:normal}
+.garment-options [aria-pressed=true]{border-color:var(--ink);font-weight:700}
+#garment-review .field{margin-block:1rem}
+@media(max-width:350px){.garment-options{grid-template-columns:1fr}}

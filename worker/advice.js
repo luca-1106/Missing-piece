@@ -58,7 +58,14 @@ function aiInput(data){
   if(!data||!Array.isArray(data.items)||data.items.length>400)return null;
   const prefs=prefsInput(data.prefs);
   if(!prefs)return null;
-  const items=data.items.map(itemInput).filter(Boolean);
+  const items=data.items.flatMap(raw=>{
+    const item=itemInput(raw);
+    if(!item)return [];
+    return [{...item,...Object.fromEntries(['kind','fabric','shade','cut'].flatMap(field=>{
+      const value=clean(raw[field],65);
+      return value?[[field,value]]:[];
+    }))}];
+  });
   if(items.length!==data.items.length||!items.length)return null;
   const rejected=Array.isArray(data.rejected)?data.rejected.slice(-100).flatMap(entry=>{
     const item=itemInput(entry?.item);

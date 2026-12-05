@@ -1,0 +1,81 @@
+const tops=[['Slim fit','Aansluitend'],['Regular fit','Recht'],['Relaxed fit','Ruim'],['Oversized','Ruim']];
+const bottoms=[['Skinny','Aansluitend'],['Slim fit','Aansluitend'],['Straight leg','Recht'],['Tapered','Recht'],['Wide leg','Ruim'],['Relaxed fit','Ruim'],['Flared','Recht']];
+const dresses=[['Aansluitend','Aansluitend'],['Recht','Recht'],['A-lijn','Recht'],['Losvallend','Ruim']];
+const footwear=[['Smal','Aansluitend'],['Normaal','Recht'],['Breed','Ruim']];
+
+export const garmentGroups=[
+  {id:'coat',label:'Jas',cat:'layer',fits:tops,types:[
+    ['Parka',2,1],['Pufferjack',2,1],['Wollen mantel',2,3],['Trenchcoat',1,3],['Spijkerjack',1,1],
+    ['Bomberjack',1,1],['Leren jas',1,2],['Softshelljas',1,0],['Gewatteerd jack',2,1],['Overgangsjas',1,2]]},
+  {id:'shoes',label:'Schoenen',cat:'shoes',fits:footwear,types:[
+    ['Sneakers',1,1],['Loafers',1,3],['Nette veterschoenen',1,4],['Enkellaarzen',2,2],['Hoge laarzen',2,2],
+    ['Chelsea boots',1,2],['Wandelschoenen',2,0],['Sandalen',0,1],['Slippers',0,0],
+    ['Pumps',1,4,'women'],['Ballerina’s',1,2,'women'],['Muiltjes',0,2,'women']]},
+  {id:'trousers',label:'Broek',cat:'bottom',fits:bottoms,types:[
+    ['Chino',1,2],['Pantalon',1,3],['Jeans',1,1],['Joggingbroek',1,0],['Cargobroek',1,1],
+    ['Linnen broek',0,2],['Korte broek',0,1],['Bermuda',0,2],['Legging',0,0],['Corduroybroek',2,2]]},
+  {id:'tee',label:'T-shirt of top',cat:'top',fits:tops,types:[
+    ['T-shirt met ronde hals',0,1],['T-shirt met V-hals',0,1],['Longsleeve',1,1],['Tanktop',0,1],
+    ['Polo',0,2],['Sportshirt',0,0],['Cropped top',0,1,'women'],['Spaghettitop',0,2,'women']]},
+  {id:'shirt',label:'Overhemd',cat:'top',fits:tops,types:[
+    ['Oxfordoverhemd',1,2],['Popeline overhemd',0,3],['Flanellen overhemd',2,1],['Linnen overhemd',0,2],
+    ['Overhemd met korte mouwen',0,2],['Casual overhemd',1,1],['Klassiek overhemd',1,3]]},
+  {id:'blouse',label:'Blouse',cat:'top',audience:'women',fits:tops,types:[
+    ['Klassieke blouse',0,3],['Satijnen blouse',0,3],['Wikkelblouse',0,2],['Tunicablouse',0,2],['Blouse met pofmouwen',0,2]]},
+  {id:'knit',label:'Trui of sweater',cat:'top',fits:tops,types:[
+    ['Trui met ronde hals',2,2],['Trui met V-hals',2,2],['Coltrui',2,2],['Kabeltrui',2,2],
+    ['Sweatshirt',1,1],['Hoodie',2,1],['Fijngebreide trui',1,2],['Quarter-zip',1,2]]},
+  {id:'cardigan',label:'Vest of overshirt',cat:'layer',fits:tops,types:[
+    ['Gebreid vest',2,2],['Casual overshirt',1,1],['Ritsvest',1,1],['Bodywarmer',2,1],['Gilet',1,3]]},
+  {id:'blazer',label:'Blazer of colbert',cat:'layer',fits:tops,types:[
+    ['Blazer',1,3],['Colbert',1,3],['Double-breasted blazer',1,3],['Smokingjasje',1,4,'men']]},
+  {id:'skirt',label:'Rok',cat:'bottom',audience:'women',fits:dresses,types:[
+    ['Minirok',0,1],['Midi-rok',1,2],['Maxirok',1,2],['Kokerrok',1,3],['Plooirok',1,2],['Wikkelrok',0,2]]},
+  {id:'dress',label:'Jurk',cat:'dress',audience:'women',fits:dresses,types:[
+    ['Mini-jurk',0,2],['Midi-jurk',1,2],['Maxi-jurk',1,2],['Blousejurk',1,2],['Wikkeljurk',0,2],
+    ['Gebreide jurk',2,2],['Cocktailjurk',0,3],['Avondjurk',1,4]]},
+  {id:'set',label:'Pak, set of jumpsuit',cat:'dress',fits:tops,types:[
+    ['Pak',1,3],['Smoking',1,4,'men'],['Bijpassende set',1,2],['Jumpsuit',1,2],['Tuinbroek',1,1]]},
+  {id:'accessory',label:'Accessoire',cat:'accessory',fits:[],types:[
+    ['Riem',0,2],['Tas',0,2],['Sjaal',1,2],['Muts',1,1],['Pet',0,1],['Hoed',0,2],['Stropdas',0,4],['Pochet',0,4]]}
+];
+
+export const fabricChoices=[
+  ['Katoen','Katoen'],['Linnen','Linnen'],['Denim','Denim'],['Wol','Wol'],['Merinowol','Wol'],['Kasjmier','Wol'],
+  ['Leer','Leer'],['Suède','Suède'],['Zijde','Zijde'],['Viscose','Synthetisch'],['Lyocell','Synthetisch'],
+  ['Polyester','Synthetisch'],['Nylon','Synthetisch'],['Kunstleer','Synthetisch'],['Canvas','Katoen'],
+  ['Rubber','Synthetisch'],['Materiaalmix','Anders'],['Anders','Anders'],['Weet ik niet','Anders']
+];
+export const colorChoices=[
+  ['Zwart','zwart'],['Wit','wit'],['Ecru','ecru'],['Beige','beige'],['Lichtgrijs','grijs'],['Antraciet','grijs'],
+  ['Donkerblauw','navy'],['Lichtblauw','blauw'],['Kobaltblauw','blauw'],['Donkerbruin','bruin'],['Cognac','bruin'],
+  ['Olijfgroen','groen'],['Donkergroen','groen'],['Bordeaux','bordeaux'],['Rood','rood'],['Roze','roze'],
+  ['Oranje','oranje'],['Geel','geel'],['Paars','paars']
+];
+
+export function groupsFor(collection){
+  if(!['men','women'].includes(collection))return [];
+  return garmentGroups.filter(group=>!group.audience||group.audience===collection);
+}
+export function typesFor(group,collection){
+  if(!groupsFor(collection).includes(group))return [];
+  return [...group.types.filter(type=>!type[3]||type[3]===collection),['Ander model',1,group.cat==='accessory'?2:1]];
+}
+const cap=value=>String(value??'').trim().slice(0,40);
+
+export function garmentFromChoices(draft,collection){
+  const group=groupsFor(collection).find(entry=>entry.id===draft.groupId);
+  const type=typesFor(group,collection).find(entry=>entry[0]===draft.type);
+  const fabric=fabricChoices.find(entry=>entry[0]===draft.fabric);
+  const color=colorChoices.find(entry=>entry[0]===draft.shade);
+  if(!type||!fabric||!color)return null;
+  const cut=group.fits.find(entry=>entry[0]===draft.cut);
+  if(draft.cut&&!cut)return null;
+  const kind=type[0]==='Ander model'?cap(draft.customType):type[0];
+  if(!kind)return null;
+  const nameParts=[kind,color[0],...(['Weet ik niet','Anders'].includes(fabric[0])?[]:[fabric[0]]),...(cut?[cut[0]]:[])];
+  const suggestedName=nameParts.reduce((name,part)=>name.length+part.length+3<=80?(name?name+' · ':'')+part:name,'');
+  const warmth=type[1]===1&&['Linnen','Zijde'].includes(fabric[1])&&['top','bottom','dress'].includes(group.cat)?0:type[1];
+  return {suggestedName,cat:group.cat,groupId:group.id,kind,fabric:fabric[0],shade:color[0],
+    cut:cut?.[0]??'',material:fabric[1],color:color[1],fit:cut?.[1]??'Recht',warmth,form:type[2]};
+}
